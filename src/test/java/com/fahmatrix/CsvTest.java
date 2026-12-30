@@ -17,12 +17,18 @@ class CsvTest {
     @TempDir
     Path dir;
 
+    /**
+     * Writes the text to a file and reads it as CSV.
+     */
     private DataFrame read(String csv) throws Exception {
         Path file = dir.resolve("in.csv");
         Files.writeString(file, csv);
         return new DataFrame().readCSV(file.toString());
     }
 
+    /**
+     * Short name for TestData.column.
+     */
     private static List<Object> col(DataFrame df, String name) {
         return TestData.column(df, name);
     }

@@ -86,6 +86,9 @@ public class SimpleXlsxImporter {
         }
     }
 
+    /**
+     * Reads all rows of a sheet, the first one holds the column names.
+     */
     private TableBuilder readSheet(Element worksheet, List<String> sharedStrings) throws IOException {
         TableBuilder table = null;
         int previousRow = 0;
@@ -195,6 +198,9 @@ public class SimpleXlsxImporter {
         }
     }
 
+    /**
+     * Treats cells with empty text as blank cells.
+     */
     private static String emptyToNull(String value) {
         return value.isEmpty() ? null : value;
     }

@@ -17,6 +17,9 @@ class JsonTest {
     @TempDir
     Path dir;
 
+    /**
+     * Writes the text to a file and reads it as JSON.
+     */
     private DataFrame read(String json) throws Exception {
         Path file = dir.resolve("in.json");
         Files.writeString(file, json);

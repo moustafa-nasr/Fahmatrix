@@ -34,6 +34,9 @@ public class TableBuilder {
         }
     }
 
+    /**
+     * Adds a column with a unique name, filled with nulls for the rows added so far.
+     */
     private void addColumn(String header) {
         String base = header == null || header.isBlank() ? "Column" + (names.size() + 1) : header;
         String name = base;

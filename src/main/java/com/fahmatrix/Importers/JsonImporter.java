@@ -78,6 +78,9 @@ public class JsonImporter {
         }
     }
 
+    /**
+     * Adds a parsed object as a row. Keys seen for the first time add a new column.
+     */
     private void addRow(Map<String, Object> row) {
         for (Map.Entry<String, Object> entry : row.entrySet()) {
             List<Object> values = columns.computeIfAbsent(entry.getKey(), k -> new ArrayList<>());
@@ -87,12 +90,18 @@ public class JsonImporter {
         index.add("row_" + index.size());
     }
 
+    /**
+     * Appends nulls until the list has the given size.
+     */
     private static void padWithNulls(List<Object> values, int size) {
         while (values.size() < size) {
             values.add(null);
         }
     }
 
+    /**
+     * Reads an object that represents one row.
+     */
     private Map<String, Object> readObject() throws IOException {
         Map<String, Object> row = new LinkedHashMap<>();
         skipWhitespace();
@@ -126,6 +135,9 @@ public class JsonImporter {
         return false;
     }
 
+    /**
+     * Reads the value of a key.
+     */
     private Object readValue() throws IOException {
         if (next == '"')
             return readString();
@@ -150,6 +162,9 @@ public class JsonImporter {
         }
     }
 
+    /**
+     * Converts a number to Long, or to Double if it has a fraction or an exponent.
+     */
     private Object parseNumber(String text) throws IOException {
         var matcher = NUMBER.matcher(text);
         if (!matcher.matches()) {
@@ -164,6 +179,9 @@ public class JsonImporter {
         }
     }
 
+    /**
+     * Reads a quoted string and decodes its escape sequences.
+     */
     private String readString() throws IOException {
         expect('"');
         StringBuilder sb = new StringBuilder();
@@ -183,6 +201,9 @@ public class JsonImporter {
         return sb.toString();
     }
 
+    /**
+     * Decodes the escape sequence after a backslash.
+     */
     private char readEscape() throws IOException {
         int c = next;
         advance();
@@ -253,6 +274,9 @@ public class JsonImporter {
         return sb.toString();
     }
 
+    /**
+     * Moves to the next character and keeps track of the line number.
+     */
     private void advance() throws IOException {
         if (next == '\n') {
             line++;
@@ -260,6 +284,9 @@ public class JsonImporter {
         next = reader.read();
     }
 
+    /**
+     * Moves past the given character, or fails if the next one is different.
+     */
     private void expect(char c) throws IOException {
         if (next != c) {
             throw error("Expected '" + c + "' but found "
@@ -268,16 +295,25 @@ public class JsonImporter {
         advance();
     }
 
+    /**
+     * Moves to the next character that is not whitespace.
+     */
     private void skipWhitespace() throws IOException {
         while (isWhitespace(next)) {
             advance();
         }
     }
 
+    /**
+     * Checks for the four whitespace characters allowed by JSON.
+     */
     private static boolean isWhitespace(int c) {
         return c == ' ' || c == '\n' || c == '\r' || c == '\t';
     }
 
+    /**
+     * Creates an exception that includes the current line number.
+     */
     private IOException error(String message) {
         return new IOException("Invalid JSON at line " + line + ": " + message);
     }

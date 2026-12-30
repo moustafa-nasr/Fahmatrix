@@ -202,6 +202,10 @@ public class CsvImporter {
         return field.substring(0, end);
     }
 
+    /**
+     * Appends the text between two quotes to the current field. Starts at the opening
+     * quote and stops after the closing one.
+     */
     private void readQuotedText() throws IOException {
         long startLine = line;
         while (true) {
@@ -220,6 +224,9 @@ public class CsvImporter {
         }
     }
 
+    /**
+     * Moves past one line break, either \n, \r or \r\n.
+     */
     private void skipLineBreak() throws IOException {
         int first = next;
         next = reader.read();

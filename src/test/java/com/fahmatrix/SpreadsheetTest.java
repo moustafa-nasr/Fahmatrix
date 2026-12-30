@@ -21,6 +21,9 @@ class SpreadsheetTest {
     @TempDir
     Path dir;
 
+    /**
+     * Creates a zip file with a single entry and returns its path.
+     */
     private String zip(String entry, String content) throws Exception {
         Path file = dir.resolve("in.zip");
         try (OutputStream out = Files.newOutputStream(file); ZipOutputStream zos = new ZipOutputStream(out)) {
@@ -31,21 +34,33 @@ class SpreadsheetTest {
         return file.toString();
     }
 
+    /**
+     * Reads a minimal XLSX file with the given row elements.
+     */
     private DataFrame xlsx(String rows) throws Exception {
         return new DataFrame().readXlsx(zip("xl/worksheets/sheet1.xml",
                 "<worksheet><sheetData>" + rows + "</sheetData></worksheet>"));
     }
 
+    /**
+     * Reads a minimal ODS file with the given row elements.
+     */
     private DataFrame ods(String rows) throws Exception {
         return new DataFrame().readOds(zip("content.xml", "<office:document-content "
                 + "xmlns:office=\"o\" xmlns:table=\"t\" xmlns:text=\"x\"><table:table>" + rows
                 + "</table:table></office:document-content>"));
     }
 
+    /**
+     * ODS text cell.
+     */
     private static String text(String s) {
         return "<table:table-cell office:value-type=\"string\"><text:p>" + s + "</text:p></table:table-cell>";
     }
 
+    /**
+     * Values that are easily changed by a round trip.
+     */
     private static DataFrame sample() {
         DataFrame df = new DataFrame();
         df.addColumn("zeta", Arrays.asList("00123", null, "line1\nline2", " a  b "));
@@ -55,6 +70,9 @@ class SpreadsheetTest {
         return df;
     }
 
+    /**
+     * Checks that a frame has the same columns, order and values as the sample.
+     */
     private static void assertSample(DataFrame back) {
         assertEquals(sample().getColumnNames(), back.getColumnNames());
         for (String name : back.getColumnNames()) {

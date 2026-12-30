@@ -9,6 +9,9 @@ final class TestData {
     private TestData() {
     }
 
+    /**
+     * All values of a column, in order.
+     */
     static List<Object> column(DataFrame df, String name) {
         List<Object> values = new ArrayList<>();
         Series series = df.getColumn(name);
@@ -18,6 +21,9 @@ final class TestData {
         return values;
     }
 
+    /**
+     * All column names, in order.
+     */
     static List<String> columnNames(DataFrame df) {
         return df.getColumnNames();
     }

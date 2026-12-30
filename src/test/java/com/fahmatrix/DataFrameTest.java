@@ -20,6 +20,9 @@ class DataFrameTest {
     @TempDir
     Path dir;
 
+    /**
+     * Ten rows of text, with column names that a HashMap would reorder.
+     */
     private static DataFrame sample() {
         DataFrame df = new DataFrame();
         for (String name : NAMES) {

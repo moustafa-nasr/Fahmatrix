@@ -83,6 +83,9 @@ public class SimpleOdsImporter {
         }
     }
 
+    /**
+     * Reads all rows of a sheet, the first one holds the column names.
+     */
     private TableBuilder readSheet(NodeList rowNodes) throws IOException {
         TableBuilder table = null;
         long rowCount = 0;
@@ -131,6 +134,10 @@ public class SimpleOdsImporter {
         return values;
     }
 
+    /**
+     * Reads a repeat attribute, 1 if it is missing. Values above the limit are rejected
+     * so a damaged file can not exhaust the memory.
+     */
     private static int getRepeatCount(Element element, String attribute, int max) throws IOException {
         String value = element.getAttribute(attribute);
         if (value.isEmpty())

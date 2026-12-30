@@ -111,6 +111,9 @@ public class CsvExporter {
         }
     }
 
+    /**
+     * Writes one line. Nulls are written as empty values.
+     */
     private void writeRecord(BufferedWriter writer, List<Object> values) throws IOException {
         // A lone null would be a blank line, which readers skip
         if (values.size() == 1 && values.get(0) == null) {

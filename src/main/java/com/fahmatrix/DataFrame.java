@@ -114,6 +114,10 @@ public class DataFrame {
         return new Series(requireColumn(name), new ArrayList<>(index));
     }
 
+    /**
+     * Returns the values of a column, or throws an exception listing the available
+     * columns if it does not exist.
+     */
     private List<Object> requireColumn(String name) {
         List<Object> column = columns.get(name);
         if (column == null) {
@@ -455,6 +459,10 @@ public class DataFrame {
         return filterRows(columnName, value -> value != null && predicate.test(value.toString()));
     }
 
+    /**
+     * Shared by all filters. Copies the rows whose value in the given column matches,
+     * keeping the column order and the row labels.
+     */
     private DataFrame filterRows(String columnName, Predicate<Object> predicate) {
         List<Object> columnData = requireColumn(columnName);
         int[] matches = IntStream.range(0, columnData.size())
@@ -880,6 +888,9 @@ public class DataFrame {
         }
     }
 
+    /**
+     * Wraps a read or write failure, adding the file path to the message.
+     */
     private static UncheckedIOException ioError(String action, String filePath, Exception cause) {
         String message = "Failed to " + action + " '" + filePath + "': "
                 + (cause instanceof MalformedInputException ? "the file is not valid UTF-8" : cause.toString());
