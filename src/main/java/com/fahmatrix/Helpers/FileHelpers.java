@@ -17,6 +17,9 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xml.sax.SAXException;
 
+/**
+ * XML and cell value utilities shared by the importers and exporters.
+ */
 public class FileHelpers {
 
     /**

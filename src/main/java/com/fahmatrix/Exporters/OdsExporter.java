@@ -17,6 +17,11 @@ import org.w3c.dom.Element;
 
 import com.fahmatrix.Helpers.FileHelpers;
 
+/**
+ * Writes data to an ODS (OpenDocument Spreadsheet) file with a single sheet.
+ * <br>
+ * The first row holds the column names.
+ */
 public class OdsExporter {
     private String filePath;
     private Map<String, List<Object>> columns;

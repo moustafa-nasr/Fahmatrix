@@ -17,6 +17,11 @@ import org.w3c.dom.Element;
 
 import com.fahmatrix.Helpers.FileHelpers;
 
+/**
+ * Writes data to a Microsoft Excel XLSX file with a single sheet.
+ * <br>
+ * The first row holds the column names.
+ */
 public class XlsxExporter {
     private String filePath;
 

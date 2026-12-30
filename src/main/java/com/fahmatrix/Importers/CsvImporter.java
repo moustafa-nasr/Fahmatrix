@@ -62,7 +62,7 @@ public class CsvImporter {
             next = input.read();
 
             List<Object> header = readRecord(false);
-            if (header == null) {
+            if (header.isEmpty()) {
                 columns = new LinkedHashMap<>();
                 index = new ArrayList<>();
                 return;
@@ -77,7 +77,7 @@ public class CsvImporter {
 
             while (true) {
                 List<Object> row = readRecord(true);
-                if (row == null)
+                if (row.isEmpty())
                     break;
                 if (row.size() > names.size()) {
                     row = TableBuilder.trimTrailingNulls(row);
@@ -150,16 +150,16 @@ public class CsvImporter {
      * Reads the next record that is not a blank line
      * 
      * @param parseValues convert the values to numbers when possible
-     * @return the values, or null at the end of the file
+     * @return the values, or an empty list at the end of the file
      */
     private List<Object> readRecord(boolean parseValues) throws IOException {
         while (next == '\n' || next == '\r') {
             skipLineBreak();
         }
-        if (next == -1)
-            return null;
-
         List<Object> values = new ArrayList<>();
+        if (next == -1)
+            return values;
+
         while (true) {
             String text = readField();
             values.add(parseValues ? parseValue(text) : text);

@@ -6,11 +6,19 @@ import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import javax.xml.parsers.ParserConfigurationException;
+
 import org.w3c.dom.Element;
+import org.xml.sax.SAXException;
 
 import com.fahmatrix.Helpers.FileHelpers;
 import com.fahmatrix.Helpers.TableBuilder;
 
+/**
+ * Reads the first sheet of a Microsoft Excel XLSX file.
+ * <br>
+ * The first row holds the column names.
+ */
 public class SimpleXlsxImporter {
 
     private static final int MAX_COLUMNS = 16384; // Excel limit
@@ -59,9 +67,12 @@ public class SimpleXlsxImporter {
      * 
      * @param filePath file path as a string
      * @return the sheet data
-     * @throws Exception error parsing file or data
+     * @throws IOException                  if the file can't be read or has no sheet
+     * @throws ParserConfigurationException if the XML parser can't be configured
+     * @throws SAXException                 if the file contains invalid XML
      */
-    private TableBuilder readFirstSheet(String filePath) throws Exception {
+    private TableBuilder readFirstSheet(String filePath)
+            throws IOException, ParserConfigurationException, SAXException {
         try (ZipFile zip = new ZipFile(filePath)) {
             // Parse shared strings (text values)
             List<String> sharedStrings = new ArrayList<>();

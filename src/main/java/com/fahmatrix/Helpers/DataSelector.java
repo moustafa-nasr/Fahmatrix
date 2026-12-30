@@ -3,6 +3,12 @@ package com.fahmatrix.Helpers;
 import com.fahmatrix.DataFrame;
 import java.util.function.Predicate;
 
+/**
+ * Builder that filters a DataFrame and selects rows and columns from it.
+ * <br>
+ * Rows and columns can each be selected by name or by position. Without a
+ * selection all of them are returned.
+ */
 public class DataSelector {
     private String[] rowLabels;
     private String[] colLabels;

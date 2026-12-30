@@ -1,6 +1,6 @@
 package com.fahmatrix;
 
-import static com.fahmatrix.TestData.column;
+import static com.fahmatrix.DataFrameTest.column;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.UncheckedIOException;

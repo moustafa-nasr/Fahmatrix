@@ -1,6 +1,5 @@
 package com.fahmatrix;
 
-import static com.fahmatrix.TestData.column;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.UncheckedIOException;
@@ -19,6 +18,18 @@ class DataFrameTest {
 
     @TempDir
     Path dir;
+
+    /**
+     * All values of a column, in order.
+     */
+    static List<Object> column(DataFrame df, String name) {
+        List<Object> values = new ArrayList<>();
+        Series series = df.getColumn(name);
+        for (int i = 0; i < series.size(); i++) {
+            values.add(series.get(i));
+        }
+        return values;
+    }
 
     /**
      * Ten rows of text, with column names that a HashMap would reorder.

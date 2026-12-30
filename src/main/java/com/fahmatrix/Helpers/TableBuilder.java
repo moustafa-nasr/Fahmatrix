@@ -40,8 +40,10 @@ public class TableBuilder {
     private void addColumn(String header) {
         String base = header == null || header.isBlank() ? "Column" + (names.size() + 1) : header;
         String name = base;
-        for (int i = 1; !usedNames.add(name); i++) {
-            name = base + "." + i;
+        int suffix = 1;
+        while (!usedNames.add(name)) {
+            name = base + "." + suffix;
+            suffix++;
         }
         names.add(name);
 

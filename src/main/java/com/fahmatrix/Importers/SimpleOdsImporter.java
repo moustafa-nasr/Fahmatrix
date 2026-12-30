@@ -6,13 +6,21 @@ import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import javax.xml.parsers.ParserConfigurationException;
+
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 import com.fahmatrix.Helpers.FileHelpers;
 import com.fahmatrix.Helpers.TableBuilder;
 
+/**
+ * Reads the first sheet of an ODS (OpenDocument Spreadsheet) file.
+ * <br>
+ * The first row holds the column names.
+ */
 public class SimpleOdsImporter {
 
     private static final int MAX_ROWS = 1 << 20; // LibreOffice limits
@@ -62,9 +70,12 @@ public class SimpleOdsImporter {
      * 
      * @param filePath file path as a string
      * @return the sheet data
-     * @throws Exception error parsing file or data
+     * @throws IOException                  if the file can't be read or has no sheet
+     * @throws ParserConfigurationException if the XML parser can't be configured
+     * @throws SAXException                 if the file contains invalid XML
      */
-    private TableBuilder readFirstSheet(String filePath) throws Exception {
+    private TableBuilder readFirstSheet(String filePath)
+            throws IOException, ParserConfigurationException, SAXException {
         try (ZipFile zip = new ZipFile(filePath)) {
             // Parse content.xml (main spreadsheet data)
             ZipEntry contentEntry = zip.getEntry("content.xml");

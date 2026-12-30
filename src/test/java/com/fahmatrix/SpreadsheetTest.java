@@ -1,6 +1,6 @@
 package com.fahmatrix;
 
-import static com.fahmatrix.TestData.column;
+import static com.fahmatrix.DataFrameTest.column;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.OutputStream;
@@ -26,7 +26,8 @@ class SpreadsheetTest {
      */
     private String zip(String entry, String content) throws Exception {
         Path file = dir.resolve("in.zip");
-        try (OutputStream out = Files.newOutputStream(file); ZipOutputStream zos = new ZipOutputStream(out)) {
+        try (OutputStream out = Files.newOutputStream(file);
+                ZipOutputStream zos = new ZipOutputStream(out)) {
             zos.putNextEntry(new ZipEntry(entry));
             zos.write(content.getBytes(StandardCharsets.UTF_8));
             zos.closeEntry();
