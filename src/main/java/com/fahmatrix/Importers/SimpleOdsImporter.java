@@ -36,9 +36,11 @@ public class SimpleOdsImporter {
      * <br>
      * 
      * @param filePath file path as a string
-     * @throws Exception error parsing file or data
+     * @throws IOException                  if the file can't be read or has no sheet
+     * @throws ParserConfigurationException if the XML parser can't be configured
+     * @throws SAXException                 if the file contains invalid XML
      */
-    public void readOds(String filePath) throws Exception {
+    public void readOds(String filePath) throws IOException, ParserConfigurationException, SAXException {
         TableBuilder table = readFirstSheet(filePath);
         columns = table.getColumns();
         index = table.getIndex();

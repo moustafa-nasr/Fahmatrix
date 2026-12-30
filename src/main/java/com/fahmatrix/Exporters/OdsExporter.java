@@ -59,9 +59,12 @@ public class OdsExporter {
      * <br>
      *
      * @param columns Map of column names to values
-     * @throws IOException if failed to write to file
+     * @throws IOException                  if failed to write to file
+     * @throws ParserConfigurationException if a DocumentBuilder can't be created
+     * @throws TransformerException         if the data can't be converted to XML
      */
-    public void saveODS(Map<String, List<Object>> columns) throws Exception {
+    public void saveODS(Map<String, List<Object>> columns)
+            throws IOException, ParserConfigurationException, TransformerException {
         this.columns = new LinkedHashMap<>(columns); // keeps the column order
 
         try (FileOutputStream fos = new FileOutputStream(filePath);
