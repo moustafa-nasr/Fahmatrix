@@ -3,7 +3,6 @@ package com.fahmatrix.Exporters;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.ParserConfigurationException;
@@ -18,6 +17,11 @@ import org.w3c.dom.Element;
 
 import com.fahmatrix.Helpers.FileHelpers;
 
+/**
+ * Writes data to an ODS (OpenDocument Spreadsheet) file with a single sheet.
+ * <br>
+ * The first row holds the column names.
+ */
 public class OdsExporter {
     private String filePath;
     private Map<String, List<Object>> columns;
@@ -55,13 +59,13 @@ public class OdsExporter {
      * <br>
      *
      * @param columns Map of column names to values
-     * @throws IOException if failed to write to file
+     * @throws IOException                  if failed to write to file
+     * @throws ParserConfigurationException if a DocumentBuilder can't be created
+     * @throws TransformerException         if the data can't be converted to XML
      */
-    public void saveODS(Map<String, List<Object>> columns) throws Exception {
-        this.columns = columns.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> new ArrayList<>(entry.getValue())));
+    public void saveODS(Map<String, List<Object>> columns)
+            throws IOException, ParserConfigurationException, TransformerException {
+        this.columns = new LinkedHashMap<>(columns); // keeps the column order
 
         try (FileOutputStream fos = new FileOutputStream(filePath);
                 ZipOutputStream zos = new ZipOutputStream(fos)) {
@@ -218,6 +222,7 @@ public class OdsExporter {
         String styles = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                 "<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
                 "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" " +
+                "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
                 "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\">\n" +
                 "  <office:font-face-decls>\n" +
                 "    <style:font-face style:name=\"Arial\" svg:font-family=\"Arial\" style:font-family-generic=\"swiss\"/>\n"
@@ -297,9 +302,7 @@ public class OdsExporter {
             cell.setAttribute("office:value-type", "string");
             headerRow.appendChild(cell);
 
-            Element paragraph = doc.createElement("text:p");
-            paragraph.setTextContent(columnName);
-            cell.appendChild(paragraph);
+            appendText(doc, cell, columnName);
         }
 
         // Data rows
@@ -311,19 +314,24 @@ public class OdsExporter {
                 List<Object> columnData = columns.get(columnName);
                 Element cell = doc.createElement("table:table-cell");
 
-                if (row < columnData.size() && columnData.get(row) != null) {
+                if (row < columnData.size() && columnData.get(row) != null
+                        && !FileHelpers.isNonFinite(columnData.get(row))) {
                     Object cellValue = columnData.get(row);
 
                     if (cellValue instanceof Number) {
                         cell.setAttribute("office:value-type", "float");
                         cell.setAttribute("office:value", cellValue.toString());
+                    } else if (cellValue instanceof Boolean) {
+                        cell.setAttribute("office:value-type", "boolean");
+                        cell.setAttribute("office:boolean-value", cellValue.toString());
                     } else {
                         cell.setAttribute("office:value-type", "string");
                     }
 
-                    Element paragraph = doc.createElement("text:p");
-                    paragraph.setTextContent(cellValue.toString());
-                    cell.appendChild(paragraph);
+                    // Spreadsheet programs display booleans in upper case, some readers rely on it
+                    appendText(doc, cell, cellValue instanceof Boolean
+                            ? cellValue.toString().toUpperCase(Locale.ROOT)
+                            : cellValue.toString());
                 } else {
                     // Empty cell
                     cell.setAttribute("office:value-type", "string");
@@ -340,6 +348,35 @@ public class OdsExporter {
     }
 
     /**
+     * Adds text to a cell, one paragraph per line. ODF readers collapse plain
+     * whitespace, so tabs and extra spaces are written as elements.
+     * <br>
+     * 
+     * @param doc  the Document that owns the cell
+     * @param cell the cell to add the text to
+     * @param text the text to add
+     */
+    private void appendText(Document doc, Element cell, String text) {
+        for (String line : text.split("\\R", -1)) {
+            Element paragraph = doc.createElement("text:p");
+            StringBuilder plain = new StringBuilder();
+            for (int i = 0; i < line.length(); i++) {
+                char c = line.charAt(i);
+                boolean plainSpace = i > 0 && i < line.length() - 1 && line.charAt(i - 1) != ' ';
+                if (c == '\t' || (c == ' ' && !plainSpace)) {
+                    paragraph.appendChild(doc.createTextNode(plain.toString()));
+                    plain.setLength(0);
+                    paragraph.appendChild(doc.createElement(c == '\t' ? "text:tab" : "text:s"));
+                } else {
+                    plain.append(c);
+                }
+            }
+            paragraph.appendChild(doc.createTextNode(plain.toString()));
+            cell.appendChild(paragraph);
+        }
+    }
+
+    /**
      * Writes the content of a Document object to a ZipOutputStream.
      * <br>
      * 
@@ -350,7 +387,7 @@ public class OdsExporter {
     private void writeDocumentToZip(Document doc, ZipOutputStream zos) throws TransformerException {
         TransformerFactory transformerFactory = FileHelpers.createSecureTransformerFactory();
         Transformer transformer = transformerFactory.newTransformer();
-        transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+        transformer.setOutputProperty(OutputKeys.INDENT, "no"); // would add spaces inside paragraphs
         transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
         transformer.setOutputProperty(OutputKeys.STANDALONE, "yes");
 

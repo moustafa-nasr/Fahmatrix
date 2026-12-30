@@ -1,10 +1,14 @@
 package com.fahmatrix;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.MalformedInputException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -67,14 +71,8 @@ public class DataFrame {
      *                Array of cells data
      */
     public DataFrame(List<String> index, Map<String, List<Object>> columns) {
-        // if (index.size() != columns.size()) {
-        // throw new IllegalArgumentException("Values and index must be same length
-        // "+index.size()+" != "+columns.size());
-        // }
-        this.columns = columns.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> new ArrayList<>(entry.getValue())));
+        this.columns = new LinkedHashMap<>(); // keeps the column order
+        columns.forEach((name, data) -> this.columns.put(name, new ArrayList<>(data)));
         this.index = new ArrayList<>(index);
     }
 
@@ -96,6 +94,16 @@ public class DataFrame {
     }
 
     /**
+     * Column names, in order
+     * <br>
+     * 
+     * @return a new list with the column names
+     */
+    public List<String> getColumnNames() {
+        return new ArrayList<>(columns.keySet());
+    }
+
+    /**
      * return a new Series Object with data of only one column
      * <br>
      * 
@@ -103,7 +111,20 @@ public class DataFrame {
      * @return Series data with index
      */
     public Series getColumn(String name) {
-        return new Series(columns.get(name), new ArrayList<>(index));
+        return new Series(requireColumn(name), new ArrayList<>(index));
+    }
+
+    /**
+     * Returns the values of a column, or throws an exception listing the available
+     * columns if it does not exist.
+     */
+    private List<Object> requireColumn(String name) {
+        List<Object> column = columns.get(name);
+        if (column == null) {
+            throw new IllegalArgumentException(
+                    "Column '" + name + "' does not exist, available columns: " + columns.keySet());
+        }
+        return column;
     }
 
     /**
@@ -278,18 +299,21 @@ public class DataFrame {
         Map<String, List<Object>> newColumns = new LinkedHashMap<>();
 
         // Filter rows
-        Map<String, Integer> indexMap = new HashMap<>();
-        for (int i = 0; i < index.size(); i++) {
-            indexMap.put(index.get(i), i);
-        }
-
         List<Integer> rowIndices = new ArrayList<>();
-        String[] labelsToProcess = rowLabels.length > 0 ? rowLabels : index.toArray(new String[0]);
-
-        for (String label : labelsToProcess) {
-            Integer idx = indexMap.get(label);
-            if (idx != null) {
-                rowIndices.add(idx);
+        if (rowLabels.length == 0) {
+            for (int i = 0; i < index.size(); i++) {
+                rowIndices.add(i);
+            }
+        } else {
+            Map<String, Integer> indexMap = new HashMap<>();
+            for (int i = 0; i < index.size(); i++) {
+                indexMap.put(index.get(i), i);
+            }
+            for (String label : rowLabels) {
+                Integer idx = indexMap.get(label);
+                if (idx != null) {
+                    rowIndices.add(idx);
+                }
             }
         }
 
@@ -357,7 +381,7 @@ public class DataFrame {
         List<String> columnNames = new ArrayList<>(columns.keySet());
 
         if (rowIndices.length == 0) {
-            rowIndices = IntStream.range(0, columns.keySet().size() - 1).toArray();
+            rowIndices = IntStream.range(0, index.size()).toArray();
         }
         // Filter rows
         for (int rowIdx : rowIndices) {
@@ -391,37 +415,7 @@ public class DataFrame {
      * @return New Dataframe with only the selected data
      */
     public DataFrame filterContains(String columnName, String substring) {
-        if (!columns.containsKey(columnName)) {
-            throw new IllegalArgumentException("Column '" + columnName + "' does not exist");
-        }
-
-        List<Object> columnData = columns.get(columnName);
-        Map<String, List<Object>> filteredColumns = new HashMap<>();
-        List<String> filteredIndex = new ArrayList<>();
-
-        // Initialize filtered columns
-        for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-            filteredColumns.put(col.getKey(), new ArrayList<>());
-        }
-
-        // Filter rows
-        for (int i = 0; i < columnData.size(); i++) {
-            Object value = columnData.get(i);
-            if (value != null && value.toString().contains(substring)) {
-                // Add this row to filtered result
-                for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-                    filteredColumns.get(col.getKey()).add(col.getValue().get(i));
-                }
-                if (index != null && i < index.size()) {
-                    filteredIndex.add(index.get(i));
-                }
-            }
-        }
-
-        DataFrame result = new DataFrame();
-        result.columns = filteredColumns;
-        result.index = filteredIndex.isEmpty() ? null : filteredIndex;
-        return result;
+        return filterRows(columnName, value -> value != null && value.toString().contains(substring));
     }
 
     /**
@@ -433,45 +427,9 @@ public class DataFrame {
      * @return New Dataframe with only the selected data
      */
     public DataFrame filterEquals(String columnName, String value) {
-        if (!columns.containsKey(columnName)) {
-            throw new IllegalArgumentException("Column '" + columnName + "' does not exist");
-        }
-
-        List<Object> columnData = columns.get(columnName);
-        Map<String, List<Object>> filteredColumns = new HashMap<>();
-        List<String> filteredIndex = new ArrayList<>();
-
-        // Initialize filtered columns
-        for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-            filteredColumns.put(col.getKey(), new ArrayList<>());
-        }
-
-        // Filter rows
-        for (int i = 0; i < columnData.size(); i++) {
-            Object cellValue = columnData.get(i);
-            boolean matches = false;
-
-            if (value == null && cellValue == null) {
-                matches = true;
-            } else if (value != null && cellValue != null) {
-                matches = value.equals(cellValue.toString());
-            }
-
-            if (matches) {
-                // Add this row to filtered result
-                for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-                    filteredColumns.get(col.getKey()).add(col.getValue().get(i));
-                }
-                if (index != null && i < index.size()) {
-                    filteredIndex.add(index.get(i));
-                }
-            }
-        }
-
-        DataFrame result = new DataFrame();
-        result.columns = filteredColumns;
-        result.index = filteredIndex.isEmpty() ? null : filteredIndex;
-        return result;
+        return filterRows(columnName, cell -> value == null || cell == null
+                ? value == cell
+                : value.equals(cell.toString()));
     }
 
     /**
@@ -483,45 +441,9 @@ public class DataFrame {
      * @return New Dataframe with only the selected data
      */
     public DataFrame filterEqualsIgnoreCase(String columnName, String value) {
-        if (!columns.containsKey(columnName)) {
-            throw new IllegalArgumentException("Column '" + columnName + "' does not exist");
-        }
-
-        List<Object> columnData = columns.get(columnName);
-        Map<String, List<Object>> filteredColumns = new HashMap<>();
-        List<String> filteredIndex = new ArrayList<>();
-
-        // Initialize filtered columns
-        for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-            filteredColumns.put(col.getKey(), new ArrayList<>());
-        }
-
-        // Filter rows
-        for (int i = 0; i < columnData.size(); i++) {
-            Object cellValue = columnData.get(i);
-            boolean matches = false;
-
-            if (value == null && cellValue == null) {
-                matches = true;
-            } else if (value != null && cellValue != null) {
-                matches = value.equalsIgnoreCase(cellValue.toString());
-            }
-
-            if (matches) {
-                // Add this row to filtered result
-                for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-                    filteredColumns.get(col.getKey()).add(col.getValue().get(i));
-                }
-                if (index != null && i < index.size()) {
-                    filteredIndex.add(index.get(i));
-                }
-            }
-        }
-
-        DataFrame result = new DataFrame();
-        result.columns = filteredColumns;
-        result.index = filteredIndex.isEmpty() ? null : filteredIndex;
-        return result;
+        return filterRows(columnName, cell -> value == null || cell == null
+                ? value == cell
+                : value.equalsIgnoreCase(cell.toString()));
     }
 
     // Additional helper method for more flexible string filtering
@@ -533,37 +455,31 @@ public class DataFrame {
      *                   should be included
      * @return New Dataframe with only the selected data
      */
-    public DataFrame filterByStringPredicate(String columnName, java.util.function.Predicate<String> predicate) {
-        if (!columns.containsKey(columnName)) {
-            throw new IllegalArgumentException("Column '" + columnName + "' does not exist");
-        }
+    public DataFrame filterByStringPredicate(String columnName, Predicate<String> predicate) {
+        return filterRows(columnName, value -> value != null && predicate.test(value.toString()));
+    }
 
-        List<Object> columnData = columns.get(columnName);
-        Map<String, List<Object>> filteredColumns = new HashMap<>();
-        List<String> filteredIndex = new ArrayList<>();
-
-        // Initialize filtered columns
-        for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-            filteredColumns.put(col.getKey(), new ArrayList<>());
-        }
-
-        // Filter rows
-        for (int i = 0; i < columnData.size(); i++) {
-            Object value = columnData.get(i);
-            if (value != null && predicate.test(value.toString())) {
-                // Add this row to filtered result
-                for (Map.Entry<String, List<Object>> col : columns.entrySet()) {
-                    filteredColumns.get(col.getKey()).add(col.getValue().get(i));
-                }
-                if (index != null && i < index.size()) {
-                    filteredIndex.add(index.get(i));
-                }
-            }
-        }
+    /**
+     * Shared by all filters. Copies the rows whose value in the given column matches,
+     * keeping the column order and the row labels.
+     */
+    private DataFrame filterRows(String columnName, Predicate<Object> predicate) {
+        List<Object> columnData = requireColumn(columnName);
+        int[] matches = IntStream.range(0, columnData.size())
+                .filter(i -> predicate.test(columnData.get(i)))
+                .toArray();
 
         DataFrame result = new DataFrame();
-        result.columns = filteredColumns;
-        result.index = filteredIndex.isEmpty() ? null : filteredIndex;
+        for (Map.Entry<String, List<Object>> column : columns.entrySet()) {
+            List<Object> values = new ArrayList<>(matches.length);
+            for (int row : matches) {
+                values.add(column.getValue().get(row));
+            }
+            result.columns.put(column.getKey(), values);
+        }
+        for (int row : matches) {
+            result.index.add(index.get(row));
+        }
         return result;
     }
 
@@ -792,8 +708,9 @@ public class DataFrame {
      * <br>
      * 
      * @param filePath CSV file path
-     * @return the same object after saving data (this) if successful
-     *         <br>
+     * @return the same object after saving data (this)
+     * @throws UncheckedIOException if the file can't be read or is malformed, the old
+     *                              data is kept
      */
     public DataFrame readCSV(String filePath) {
         try {
@@ -801,8 +718,8 @@ public class DataFrame {
             csvObject.readCSV(filePath);
             columns = csvObject.getColumns();
             index = csvObject.getIndex();
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("read", filePath, e);
         }
         return this;
     }
@@ -832,8 +749,8 @@ public class DataFrame {
         try {
             CsvExporter csvExporter = new CsvExporter(filePath, delimiter, hasQuotes);
             csvExporter.saveCSV(columns);
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("write", filePath, e);
         }
     }
 
@@ -846,8 +763,9 @@ public class DataFrame {
      * <br>
      * 
      * @param filePath xlsx file path
-     * @return the same object after saving data (this) if successful
-     *         <br>
+     * @return the same object after saving data (this)
+     * @throws UncheckedIOException if the file can't be read or is malformed, the old
+     *                              data is kept
      */
     public DataFrame readXlsx(String filePath) {
         try {
@@ -855,8 +773,8 @@ public class DataFrame {
             xlsxObject.readExcel(filePath);
             columns = xlsxObject.getColumns();
             index = xlsxObject.getIndex();
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("read", filePath, e);
         }
         return this;
     }
@@ -873,8 +791,8 @@ public class DataFrame {
         try {
             XlsxExporter xlsxExporter = new XlsxExporter(filePath);
             xlsxExporter.saveXLSX(columns);
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("write", filePath, e);
         }
     }
 
@@ -887,8 +805,9 @@ public class DataFrame {
      * <br>
      * 
      * @param filePath ods file path
-     * @return the same object after saving data (this) if successful
-     *         <br>
+     * @return the same object after saving data (this)
+     * @throws UncheckedIOException if the file can't be read or is malformed, the old
+     *                              data is kept
      */
     public DataFrame readOds(String filePath) {
         try {
@@ -896,8 +815,8 @@ public class DataFrame {
             odsObject.readOds(filePath);
             columns = odsObject.getColumns();
             index = odsObject.getIndex();
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("read", filePath, e);
         }
         return this;
     }
@@ -914,8 +833,8 @@ public class DataFrame {
         try {
             OdsExporter odsExporter = new OdsExporter(filePath);
             odsExporter.saveODS(columns);
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("write", filePath, e);
         }
     }
 
@@ -937,7 +856,9 @@ public class DataFrame {
      * <br>
      * 
      * @param filePath JSON file path
-     * @return the same object after saving data (this) if successful <br>
+     * @return the same object after saving data (this)
+     * @throws UncheckedIOException if the file can't be read or is malformed, the old
+     *                              data is kept
      */
     public DataFrame readJson(String filePath) {
         try {
@@ -945,8 +866,8 @@ public class DataFrame {
             jsonObject.readJSON(filePath);
             columns = jsonObject.getColumns();
             index = jsonObject.getIndex();
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("read", filePath, e);
         }
         return this;
     }
@@ -962,9 +883,19 @@ public class DataFrame {
         try {
             JsonExporter jsonExporter = new JsonExporter(filePath);
             jsonExporter.saveJSON(columns);
-        } catch (Throwable e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            throw ioError("write", filePath, e);
         }
+    }
+
+    /**
+     * Wraps a read or write failure, adding the file path to the message.
+     */
+    private static UncheckedIOException ioError(String action, String filePath, Exception cause) {
+        String message = "Failed to " + action + " '" + filePath + "': "
+                + (cause instanceof MalformedInputException ? "the file is not valid UTF-8" : cause.toString());
+        return new UncheckedIOException(message,
+                cause instanceof IOException io ? io : new IOException(cause));
     }
 
     // Add more operations as needed

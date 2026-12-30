@@ -3,7 +3,6 @@ package com.fahmatrix.Exporters;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.ParserConfigurationException;
@@ -18,6 +17,11 @@ import org.w3c.dom.Element;
 
 import com.fahmatrix.Helpers.FileHelpers;
 
+/**
+ * Writes data to a Microsoft Excel XLSX file with a single sheet.
+ * <br>
+ * The first row holds the column names.
+ */
 public class XlsxExporter {
     private String filePath;
 
@@ -58,13 +62,13 @@ public class XlsxExporter {
      * <br>
      *
      * @param columns Map of column names to values
-     * @throws IOException if failed to write to file
+     * @throws IOException                  if failed to write to file
+     * @throws ParserConfigurationException if a DocumentBuilder can't be created
+     * @throws TransformerException         if the data can't be converted to XML
      */
-    public void saveXLSX(Map<String, List<Object>> columns) throws Exception {
-        this.columns = columns.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> new ArrayList<>(entry.getValue())));
+    public void saveXLSX(Map<String, List<Object>> columns)
+            throws IOException, ParserConfigurationException, TransformerException {
+        this.columns = new LinkedHashMap<>(columns); // keeps the column order
         this.sharedStrings = new ArrayList<>();
         this.stringIndexMap = new HashMap<>();
 
@@ -106,7 +110,7 @@ public class XlsxExporter {
         // Add all string values from data
         for (List<Object> columnData : columns.values()) {
             for (Object value : columnData) {
-                if (value != null && !(value instanceof Number)) {
+                if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
                     uniqueStrings.add(value.toString());
                 }
             }
@@ -247,6 +251,9 @@ public class XlsxExporter {
             Element si = doc.createElement("si");
             Element t = doc.createElement("t");
             t.setTextContent(str);
+            if (!str.equals(str.strip())) {
+                t.setAttribute("xml:space", "preserve");
+            }
             si.appendChild(t);
             sst.appendChild(si);
         }
@@ -358,7 +365,7 @@ public class XlsxExporter {
 
                 if (row < columnData.size()) {
                     Object cellValue = columnData.get(row);
-                    if (cellValue != null) {
+                    if (cellValue != null && !FileHelpers.isNonFinite(cellValue)) {
                         String cellRef = getCellReference(col, row + 1);
                         Element cell = doc.createElement("c");
                         cell.setAttribute("r", cellRef);
@@ -368,6 +375,9 @@ public class XlsxExporter {
                         if (cellValue instanceof Number) {
                             // Numeric value
                             value.setTextContent(cellValue.toString());
+                        } else if (cellValue instanceof Boolean) {
+                            cell.setAttribute("t", "b");
+                            value.setTextContent((Boolean) cellValue ? "1" : "0");
                         } else {
                             // String value
                             cell.setAttribute("t", "s");

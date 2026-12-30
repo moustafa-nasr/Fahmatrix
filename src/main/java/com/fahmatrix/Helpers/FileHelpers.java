@@ -2,6 +2,8 @@ package com.fahmatrix.Helpers;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -11,8 +13,13 @@ import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
 
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.xml.sax.SAXException;
 
+/**
+ * XML and cell value utilities shared by the importers and exporters.
+ */
 public class FileHelpers {
 
     /**
@@ -74,5 +81,37 @@ public class FileHelpers {
     public static Document parseXml(InputStream stream) throws ParserConfigurationException, SAXException, IOException {
         DocumentBuilder builder = FileHelpers.createSecureDocumentBuilderFactory().newDocumentBuilder();
         return builder.parse(stream);
+    }
+
+    /**
+     * Direct children of an element with one of the given names
+     * <br>
+     * 
+     * @param parent parent element
+     * @param names  element names, including the prefix if there is one
+     * @return matching child elements in document order
+     */
+    public static List<Element> childElements(Element parent, String... names) {
+        List<Element> children = new ArrayList<>();
+        for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+            for (String name : names) {
+                if (name.equals(node.getNodeName())) {
+                    children.add((Element) node);
+                }
+            }
+        }
+        return children;
+    }
+
+    /**
+     * NaN and infinity can't be stored in JSON or spreadsheet files
+     * <br>
+     * 
+     * @param value cell value
+     * @return true if the value is a NaN or infinite number
+     */
+    public static boolean isNonFinite(Object value) {
+        return (value instanceof Double || value instanceof Float)
+                && !Double.isFinite(((Number) value).doubleValue());
     }
 }

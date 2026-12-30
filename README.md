@@ -148,11 +148,11 @@ import com.fahmatrix.DataFrame;
 public class Main {
     public static void main(String[] args) {
         // read csv file
-        DataFrame df = DataFrame.readCSV("data.csv");
+        DataFrame df = new DataFrame().readCSV("data.csv");
         // pretty print data in system console
         df.print();
         // Pretty Print Data Summary in System Console
-        // count, min, max, sum, mean ,median, standard deviation, 25%, 50%, 70%
+        // count, min, max, sum, mean, standard deviation, 25%, 50%, 75%
         df.describe();
         // select certain rows and colums
         DataFrame result = df.select().rows(new int[]{1,2,3,5,6,8,110,10000,99}).columns(new String[]{"name","company","city"}).get();
@@ -191,9 +191,18 @@ You can find compiled Java Docs [over here](https://moustafa-nasr.github.io/Fahm
 - Save CSV, JSON, Microsoft Excel,Open office ODS files
 - Pretty-print data to console
 - View top rows with `head()` or bottom ones with `tail()`
-- Tranculate Data
-- Aggregations (count, min, max, sum, mean ,median, standard deviation, 25%, 50%, 70%, custom percentage)
+- Transpose data
+- Aggregations (count, min, max, sum, mean ,median, standard deviation, 25%, 50%, 75%, custom percentage)
 - Filter data by String operations (contains,  equal, equal ignore case, start with , end with, regex , not empty, custom String Predicate)
+
+### How files are read
+
+- CSV and JSON files must be UTF-8. The CSV delimiter is detected from the header
+- Reading or writing throws `UncheckedIOException` when a file is missing, malformed or not writable
+- CSV columns with leading zeros (`00123`) stay text, so codes and phone numbers are not changed
+- Empty cells and missing JSON keys become `null`
+- Nested JSON values are kept as JSON text
+- Only the first sheet of a spreadsheet is read. Excel dates are read as their serial number
 
 ### Coming Soon:
 

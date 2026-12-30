@@ -1,348 +1,281 @@
 package com.fahmatrix.Importers;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+
+import com.fahmatrix.Helpers.TableBuilder;
 
 /**
- * CsvImporter is the basic logic for handling CSV import operations
+ * Reads delimited text files (CSV, TSV ...) as described in
+ * <a href="https://datatracker.ietf.org/doc/html/rfc4180">RFC 4180</a>.
  * <br>
- * <br>
- * Current Features: <br>
- * Support CSV/TSV files <br>
- * Supports , \t ; | # : delimiters <br>
- * Handles quotes <br>
- * Can handle large files less than 1GB <br>
+ * Files must be UTF-8. The delimiter is detected from the header.
+ * Quoted values may contain delimiters, line breaks and doubled quotes.
  */
 public class CsvImporter {
 
-    /*
-     * Future Features
-     * Adjust the threshold based on your typical available memory
-     * Consider adding progress tracking for large files
-     * Add file encoding detection for international files
-     * Implement chunked processing for very large files (e.g., >1GB)
-     */
+    private static final char[] DELIMITERS = { ',', '\t', ';', '|', '#', ':' };
+    private static final int MAX_HEADER_LENGTH = 1 << 20;
 
-    private static final long MEMORY_EFFICIENT_THRESHOLD = 10_000_000; // 10MB threshold
+    // Only text that a number can represent without losing characters is converted
+    private static final Pattern INTEGER = Pattern.compile("0|-?[1-9][0-9]{0,18}");
+    private static final Pattern DECIMAL = Pattern
+            .compile("-?(?:(?:0|[1-9][0-9]*)\\.[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
+    private static final Pattern LEADING_ZERO = Pattern.compile("0[0-9]+");
+
     private Map<String, List<Object>> columns = new LinkedHashMap<>();
     private List<String> index = new ArrayList<>();
 
+    // Parser state
+    private BufferedReader reader;
+    private char delimiter;
+    private int next;
+    private long line;
+    private long recordEndLine;
+    private final StringBuilder field = new StringBuilder();
+
     /**
-     * Main Read CSV method <br>
-     * Auto Switch from In-Memory read (fast) to Streaming read (slow but memory
-     * efficient) according to file size
+     * Reads a CSV file, the first record holds the column names
      * <br>
      * 
-     * @param filePath file path as a string
-     * @throws IOException error parsing file
+     * @param filePath the path to the CSV file
+     * @throws IOException if the file can't be read, is not UTF-8 or is malformed
      */
     public void readCSV(String filePath) throws IOException {
-        long fileSize = Files.size(Paths.get(filePath));
+        try (BufferedReader input = Files.newBufferedReader(Paths.get(filePath), StandardCharsets.UTF_8)) {
+            reader = input;
+            line = 1;
 
-        if (fileSize < MEMORY_EFFICIENT_THRESHOLD) {
-            try {
-                readCSVInMemory(filePath); // Fast but uses more memory
-            } catch (OutOfMemoryError e) {
-                // If we run out of memory, clear and switch to streaming
+            input.mark(1);
+            if (input.read() != '\uFEFF') { // byte order mark
+                input.reset();
+            }
+            delimiter = detectDelimiter();
+            next = input.read();
 
-                if (columns != null) {
-                    columns.clear();
-                    columns = null;
-                }
-                if (index != null) {
-                    index.clear();
-                    index = null;
-                }
-
-                // Give JVM a moment to clean up naturally
-                try {
-                    Thread.sleep(100); // Brief pause to allow natural GC
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                }
-
-                columns = new HashMap<>();
+            List<Object> header = readRecord(false);
+            if (header.isEmpty()) {
+                columns = new LinkedHashMap<>();
                 index = new ArrayList<>();
-
-                readCSVStreaming(filePath);
-            }
-        } else {
-            readCSVStreaming(filePath); // Slower but memory efficient
-        }
-    }
-
-    /**
-     * In-Memory read for fast and small files
-     * <br>
-     * 
-     * @param filePath file path as a string
-     * @throws IOException error parsing file
-     */
-    private void readCSVInMemory(String filePath) throws IOException {
-        List<String> lines = Files.readAllLines(Paths.get(filePath));
-        if (lines.isEmpty())
-            return;
-
-        CSVFormat format = detectCSVFormat(lines.get(0));
-        String[] headers = parseCSVLine(lines.get(0), format);
-
-        initializeColumns(headers);
-
-        for (int i = 1; i < lines.size(); i++) {
-            processCSVLine(lines.get(i), format, headers);
-        }
-
-        generateIndex();
-    }
-
-    /**
-     * Stream read for large files
-     * <br>
-     * 
-     * @param filePath file path as a string
-     * @throws IOException error parsing file
-     */
-    private void readCSVStreaming(String filePath) throws IOException {
-        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
-            String headerLine = reader.readLine();
-            if (headerLine == null)
                 return;
-
-            CSVFormat format = detectCSVFormat(headerLine);
-            String[] headers = parseCSVLine(headerLine, format);
-
-            initializeColumns(headers);
-
-            String line;
-            while ((line = reader.readLine()) != null) {
-                processCSVLine(line, format, headers);
             }
 
-            generateIndex();
-        }
-    }
-
-    /**
-     * Detect CSV format
-     * Supports ',', '\t', ';', '|', '#',':' delimiters
-     * Handles quotes
-     * <br>
-     * 
-     * @param sampleLine one line of data
-     * @return CSVformat Object
-     */
-    private CSVFormat detectCSVFormat(String sampleLine) {
-        // Check for common delimiters
-        char[] delimiters = { ',', '\t', ';', '|', '#', ':' };
-        int[] delimiterCounts = new int[delimiters.length];
-
-        for (int i = 0; i < delimiters.length; i++) {
-            delimiterCounts[i] = countOccurrences(sampleLine, delimiters[i]);
-        }
-
-        // Find most common delimiter
-        int maxIndex = 0;
-        for (int i = 1; i < delimiterCounts.length; i++) {
-            if (delimiterCounts[i] > delimiterCounts[maxIndex]) {
-                maxIndex = i;
+            List<String> names = new ArrayList<>();
+            for (Object name : header) {
+                names.add((String) name);
             }
-        }
+            TableBuilder table = new TableBuilder(names);
+            boolean[] hasLeadingZeros = new boolean[names.size()];
 
-        char delimiter = delimiters[maxIndex];
-        boolean hasQuotes = sampleLine.contains("\"");
-
-        return new CSVFormat(delimiter, hasQuotes);
-    }
-
-    /**
-     * Parse single line into String Array logic <br>
-     * used in header detection and before converting into column
-     * <br>
-     * 
-     * @param line   one line of data
-     * @param format current file format
-     * @return Basic Array of cells data
-     */
-    private String[] parseCSVLine(String line, CSVFormat format) {
-        if (!format.hasQuotes()) {
-            return line.split(String.valueOf(format.getDelimiter()));
-        }
-
-        List<String> fields = new ArrayList<>();
-        boolean inQuotes = false;
-        StringBuilder currentField = new StringBuilder();
-
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-
-            if (c == '"') {
-                if (inQuotes && i < line.length() - 1 && line.charAt(i + 1) == '"') {
-                    // Escaped quote
-                    currentField.append('"');
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
+            while (true) {
+                List<Object> row = readRecord(true);
+                if (row.isEmpty())
+                    break;
+                if (row.size() > names.size()) {
+                    row = TableBuilder.trimTrailingNulls(row);
+                    if (row.size() > names.size()) {
+                        throw new IOException("Expected " + names.size() + " values but found " + row.size()
+                                + " in the record ending at line " + recordEndLine);
+                    }
                 }
-            } else if (c == format.getDelimiter() && !inQuotes) {
-                fields.add(currentField.toString());
-                currentField = new StringBuilder();
-            } else {
-                currentField.append(c);
+                for (int i = 0; i < row.size(); i++) {
+                    if (!hasLeadingZeros[i] && row.get(i) instanceof String text) {
+                        hasLeadingZeros[i] = LEADING_ZERO.matcher(text).matches();
+                    }
+                }
+                table.addRow(row);
+            }
+
+            columns = table.getColumns();
+            index = table.getIndex();
+            keepCodesAsText(hasLeadingZeros);
+        } finally {
+            reader = null;
+        }
+    }
+
+    /**
+     * A column with values like "00123" holds codes, not quantities. Keep all of it
+     * as text rather than mixing strings and integers.
+     */
+    private void keepCodesAsText(boolean[] hasLeadingZeros) {
+        int position = 0;
+        for (List<Object> values : columns.values()) {
+            if (hasLeadingZeros[position++]) {
+                values.replaceAll(v -> v instanceof Integer || v instanceof Long ? v.toString() : v);
             }
         }
-
-        fields.add(currentField.toString());
-        return fields.toArray(new String[0]);
     }
 
     /**
-     * Initialize Columns according to detected headers
-     * <br>
-     * 
-     * @param headers Array of headers
+     * Finds the most common delimiter of the header, ignoring quoted text
      */
-    private void initializeColumns(String[] headers) {
-        columns.clear();
-        for (String header : headers) {
-            columns.put(header.trim(), new ArrayList<>());
+    private char detectDelimiter() throws IOException {
+        int[] counts = new int[DELIMITERS.length];
+        boolean inQuotes = false;
+
+        reader.mark(MAX_HEADER_LENGTH);
+        for (int i = 0; i < MAX_HEADER_LENGTH; i++) {
+            int c = reader.read();
+            if (c == -1 || (!inQuotes && (c == '\n' || c == '\r')))
+                break;
+            if (c == '"') {
+                inQuotes = !inQuotes;
+            } else if (!inQuotes) {
+                for (int d = 0; d < DELIMITERS.length; d++) {
+                    if (c == DELIMITERS[d])
+                        counts[d]++;
+                }
+            }
+        }
+        reader.reset();
+
+        int best = 0;
+        for (int d = 1; d < counts.length; d++) {
+            if (counts[d] > counts[best])
+                best = d;
+        }
+        return DELIMITERS[best];
+    }
+
+    /**
+     * Reads the next record that is not a blank line
+     * 
+     * @param parseValues convert the values to numbers when possible
+     * @return the values, or an empty list at the end of the file
+     */
+    private List<Object> readRecord(boolean parseValues) throws IOException {
+        while (next == '\n' || next == '\r') {
+            skipLineBreak();
+        }
+        List<Object> values = new ArrayList<>();
+        if (next == -1)
+            return values;
+
+        while (true) {
+            String text = readField();
+            values.add(parseValues ? parseValue(text) : text);
+            if (next != delimiter)
+                break;
+            next = reader.read();
+        }
+        recordEndLine = line;
+        if (next != -1) {
+            skipLineBreak();
+        }
+        return values;
+    }
+
+    /**
+     * Reads one value and stops at the delimiter, line break or end of file after it
+     */
+    private String readField() throws IOException {
+        field.setLength(0);
+        while ((next == ' ' || next == '\t') && next != delimiter) {
+            next = reader.read();
+        }
+
+        boolean quoted = next == '"';
+        int quotedLength = 0;
+        if (quoted) {
+            readQuotedText();
+            quotedLength = field.length();
+        }
+        while (next != -1 && next != delimiter && next != '\n' && next != '\r') {
+            field.append((char) next);
+            next = reader.read();
+        }
+
+        // Spaces inside the quotes belong to the value, the ones outside do not
+        int end = field.length();
+        while (end > quotedLength && Character.isWhitespace(field.charAt(end - 1))) {
+            end--;
+        }
+        return field.substring(0, end);
+    }
+
+    /**
+     * Appends the text between two quotes to the current field. Starts at the opening
+     * quote and stops after the closing one.
+     */
+    private void readQuotedText() throws IOException {
+        long startLine = line;
+        while (true) {
+            next = reader.read();
+            if (next == -1) {
+                throw new IOException("Quoted value starting at line " + startLine + " is never closed");
+            }
+            if (next == '"') {
+                next = reader.read();
+                if (next != '"')
+                    return;
+            } else if (next == '\n') {
+                line++;
+            }
+            field.append((char) next);
         }
     }
 
     /**
-     * Parse and convert single line into column logic
-     * <br>
-     * 
-     * @param line    one line of data
-     * @param format  current file format
-     * @param headers Array of headers
+     * Moves past one line break, either \n, \r or \r\n.
      */
-    private void processCSVLine(String line, CSVFormat format, String[] headers) {
-        String[] values = parseCSVLine(line, format);
-        for (int i = 0; i < headers.length && i < values.length; i++) {
-            columns.get(headers[i].trim()).add(parseValue(values[i].trim()));
+    private void skipLineBreak() throws IOException {
+        int first = next;
+        next = reader.read();
+        if (first == '\r' && next == '\n') {
+            next = reader.read();
         }
+        line++;
     }
 
     /**
-     * Parse single cell into proper value <br>
-     * Supports String, Integer And Double <br>
-     * Future Feature: Date and Time <br>
-     * <br>
-     * 
-     * @param value cell value
-     * @return proper object
+     * Parses a string value into an appropriate data type (Double, Integer, Long or
+     * String). Blank values become null.
      */
-    private Object parseValue(String value) {
+    private static Object parseValue(String value) {
         if (value.isEmpty())
             return null;
 
-        try {
-            if (value.contains(".")) {
-                return Double.parseDouble(value);
-            } else {
-                return Integer.parseInt(value);
-            }
-        } catch (NumberFormatException e) {
+        char first = value.charAt(0);
+        if (first != '-' && first != '.' && (first < '0' || first > '9'))
             return value;
-        }
-    }
 
-    /**
-     * Count the number of occurrences for certain character in string <br>
-     * Used to detect the delimiter
-     * <br>
-     * 
-     * @param str single line from the csv file
-     * @param ch  delimiter character
-     * @return number of occurances
-     */
-    private int countOccurrences(String str, char ch) {
-        int count = 0;
-        for (int i = 0; i < str.length(); i++) {
-            if (str.charAt(i) == ch)
-                count++;
-        }
-        return count;
-    }
-
-    /**
-     * Generate index from data
-     * <br>
-     */
-    private void generateIndex() {
-        index.clear();
-        if (!columns.isEmpty()) {
-            int rowCount = columns.values().iterator().next().size();
-            for (int i = 0; i < rowCount; i++) {
-                index.add(String.valueOf(i));
+        if (INTEGER.matcher(value).matches()) {
+            try {
+                long number = Long.parseLong(value);
+                if (number == (int) number)
+                    return (int) number;
+                return number;
+            } catch (NumberFormatException e) {
+                return value; // larger than a long
             }
         }
+        return DECIMAL.matcher(value).matches() ? (Object) Double.parseDouble(value) : value;
     }
 
     /**
-     * Get the parsed columns
-     * <br>
-     * 
-     * @return parsed columns
+     * Returns a map of column names to their corresponding values.
+     *
+     * @return map of columns
      */
     public Map<String, List<Object>> getColumns() {
         return columns;
     }
 
     /**
-     * Get the parsed index
-     * <br>
-     * 
-     * @return parsed index
+     * Returns the list of row labels.
+     *
+     * @return list of row labels
      */
     public List<String> getIndex() {
         return index;
     }
-
-    /**
-     * CSV format object
-     * <br>
-     */
-    private static class CSVFormat {
-        private final char delimiter;
-        private final boolean hasQuotes;
-
-        /**
-         * Constructs a new instance of this class.
-         *
-         * @param delimiter the character to use as a delimiter
-         * @param hasQuotes whether the file format uses quotes around fields
-         */
-        public CSVFormat(char delimiter, boolean hasQuotes) {
-            this.delimiter = delimiter;
-            this.hasQuotes = hasQuotes;
-        }
-
-        /**
-         * Returns the delimiter used in this file format.
-         *
-         * @return the delimiter character
-         */
-        public char getDelimiter() {
-            return delimiter;
-        }
-
-        /**
-         * Returns whether quotes are used around fields in this file format.
-         *
-         * @return true if quotes are used, false otherwise
-         */
-        public boolean hasQuotes() {
-            return hasQuotes;
-        }
-    }
-
 }

@@ -1,17 +1,30 @@
 package com.fahmatrix.Importers;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-import org.w3c.dom.Document;
+import javax.xml.parsers.ParserConfigurationException;
+
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 import com.fahmatrix.Helpers.FileHelpers;
+import com.fahmatrix.Helpers.TableBuilder;
 
+/**
+ * Reads the first sheet of an ODS (OpenDocument Spreadsheet) file.
+ * <br>
+ * The first row holds the column names.
+ */
 public class SimpleOdsImporter {
+
+    private static final int MAX_ROWS = 1 << 20; // LibreOffice limits
+    private static final int MAX_COLUMNS = 16384;
 
     private Map<String, List<Object>> columns = new LinkedHashMap<>();
     private List<String> index = new ArrayList<>();
@@ -19,18 +32,18 @@ public class SimpleOdsImporter {
     /**
      * Main Read ODS method
      * <br>
+     * Reads the first sheet, its first row holds the column names
+     * <br>
      * 
      * @param filePath file path as a string
-     * @throws Exception error parsing file or data
+     * @throws IOException                  if the file can't be read or has no sheet
+     * @throws ParserConfigurationException if the XML parser can't be configured
+     * @throws SAXException                 if the file contains invalid XML
      */
-    public void readOds(String filePath) throws Exception {
-        columns = readOdsAsColumns(filePath);
-
-        if (index.isEmpty()) {
-            for (int i = 0; i < getMaxRowCount(); i++) {
-                index.add(String.valueOf(i));
-            }
-        }
+    public void readOds(String filePath) throws IOException, ParserConfigurationException, SAXException {
+        TableBuilder table = readFirstSheet(filePath);
+        columns = table.getColumns();
+        index = table.getIndex();
     }
 
     /**
@@ -54,99 +67,99 @@ public class SimpleOdsImporter {
     }
 
     /**
-     * Get maximum row count across all columns
-     * <br>
-     * 
-     * @return maximum row count
-     */
-    private int getMaxRowCount() {
-        return columns.values().stream().mapToInt(List::size).max().orElse(0);
-    }
-
-    /**
      * Main reading ODS method
      * <br>
      * 
      * @param filePath file path as a string
-     * @return Map of columns data
-     * @throws Exception error parsing file or data
+     * @return the sheet data
+     * @throws IOException                  if the file can't be read or has no sheet
+     * @throws ParserConfigurationException if the XML parser can't be configured
+     * @throws SAXException                 if the file contains invalid XML
      */
-    private Map<String, List<Object>> readOdsAsColumns(String filePath) throws Exception {
-        Map<String, List<Object>> columnData = new LinkedHashMap<>();
-        List<String> headers = new ArrayList<>();
-
+    private TableBuilder readFirstSheet(String filePath)
+            throws IOException, ParserConfigurationException, SAXException {
         try (ZipFile zip = new ZipFile(filePath)) {
             // Parse content.xml (main spreadsheet data)
             ZipEntry contentEntry = zip.getEntry("content.xml");
             if (contentEntry == null) {
-                throw new Exception("content.xml not found in ODS file");
+                throw new IOException("content.xml not found in ODS file");
             }
 
             try (InputStream stream = zip.getInputStream(contentEntry)) {
-                Document contentDoc = FileHelpers.parseXml(stream);
-
                 // Find the first table (sheet)
-                NodeList tableNodes = contentDoc.getElementsByTagName("table:table");
+                NodeList tableNodes = FileHelpers.parseXml(stream).getElementsByTagName("table:table");
                 if (tableNodes.getLength() == 0) {
-                    throw new Exception("No tables found in ODS file");
+                    throw new IOException("No tables found in ODS file");
                 }
-
-                Element table = (Element) tableNodes.item(0);
-                NodeList rowNodes = table.getElementsByTagName("table:table-row");
-
-                if (rowNodes.getLength() > 0) {
-                    // First row = headers
-                    Element firstRow = (Element) rowNodes.item(0);
-                    NodeList headerCells = firstRow.getElementsByTagName("table:table-cell");
-
-                    for (int i = 0; i < headerCells.getLength(); i++) {
-                        Element cell = (Element) headerCells.item(i);
-                        String header = getCellTextContent(cell);
-                        headers.add(header != null && !header.trim().isEmpty() ? header.trim() : "Column" + (i + 1));
-                        columnData.put(headers.get(i), new ArrayList<>());
-                    }
-
-                    // Process data rows (skip first row which contains headers)
-                    for (int rowIdx = 1; rowIdx < rowNodes.getLength(); rowIdx++) {
-                        Element row = (Element) rowNodes.item(rowIdx);
-                        NodeList cells = row.getElementsByTagName("table:table-cell");
-
-                        // Handle repeated cells and columns-repeated attribute
-                        int currentColumn = 0;
-                        for (int cellIdx = 0; cellIdx < cells.getLength()
-                                && currentColumn < headers.size(); cellIdx++) {
-                            Element cell = (Element) cells.item(cellIdx);
-
-                            // Check for columns-repeated attribute
-                            String columnsRepeated = cell.getAttribute("table:number-columns-repeated");
-                            int repeatCount = 1;
-                            if (!columnsRepeated.isEmpty()) {
-                                try {
-                                    repeatCount = Integer.parseInt(columnsRepeated);
-                                } catch (NumberFormatException e) {
-                                    repeatCount = 1;
-                                }
-                            }
-
-                            Object value = parseCellValue(cell);
-
-                            // Add the value to appropriate columns (handling repetition)
-                            for (int rep = 0; rep < repeatCount && currentColumn < headers.size(); rep++) {
-                                columnData.get(headers.get(currentColumn)).add(value);
-                                currentColumn++;
-                            }
-                        }
-
-                        // Fill remaining columns with null if row is shorter
-                        while (currentColumn < headers.size()) {
-                            columnData.get(headers.get(currentColumn)).add(null);
-                            currentColumn++;
-                        }
-                    }
-                }
+                return readSheet(((Element) tableNodes.item(0)).getElementsByTagName("table:table-row"));
             }
         }
-        return columnData;
+    }
+
+    /**
+     * Reads all rows of a sheet, the first one holds the column names.
+     */
+    private TableBuilder readSheet(NodeList rowNodes) throws IOException {
+        TableBuilder table = null;
+        long rowCount = 0;
+
+        for (int i = 0; i < rowNodes.getLength(); i++) {
+            Element row = (Element) rowNodes.item(i);
+            int times = getRepeatCount(row, "table:number-rows-repeated", MAX_ROWS);
+            rowCount += times;
+            if (rowCount > MAX_ROWS) {
+                throw new IOException("Sheet has more than " + MAX_ROWS + " rows");
+            }
+
+            List<Object> values = readRow(row, table == null);
+            if (table == null) {
+                // First row = headers
+                List<String> headers = new ArrayList<>();
+                for (Object header : TableBuilder.trimTrailingNulls(values)) {
+                    headers.add(header == null ? null : header.toString().trim());
+                }
+                table = new TableBuilder(headers);
+                times--;
+            }
+            if (times > 0) {
+                table.addSheetRow(values, times);
+            }
+        }
+        return table == null ? new TableBuilder(List.of()) : table;
+    }
+
+    /**
+     * Helper method to read a row, equal neighbour cells are stored only once with a
+     * repeat count
+     */
+    private List<Object> readRow(Element row, boolean isHeader) throws IOException {
+        List<Object> values = new ArrayList<>();
+        for (Element cell : FileHelpers.childElements(row, "table:table-cell", "table:covered-table-cell")) {
+            int times = getRepeatCount(cell, "table:number-columns-repeated", MAX_COLUMNS);
+            if (values.size() + times > MAX_COLUMNS) {
+                throw new IOException("Sheet has more than " + MAX_COLUMNS + " columns");
+            }
+            Object value = isHeader ? getCellTextContent(cell) : parseCellValue(cell);
+            for (int i = 0; i < times; i++) {
+                values.add(value);
+            }
+        }
+        return values;
+    }
+
+    /**
+     * Reads a repeat attribute, 1 if it is missing. Values above the limit are rejected
+     * so a damaged file can not exhaust the memory.
+     */
+    private static int getRepeatCount(Element element, String attribute, int max) throws IOException {
+        String value = element.getAttribute(attribute);
+        if (value.isEmpty())
+            return 1;
+        int count = Integer.parseInt(value);
+        if (count < 1 || count > max) {
+            throw new IOException("Invalid " + attribute + " '" + value + "'");
+        }
+        return count;
     }
 
     /**
@@ -154,14 +167,45 @@ public class SimpleOdsImporter {
      * <br>
      * 
      * @param cell ODS table cell element
-     * @return text content as string
+     * @return text content as string, or null if it is blank
      */
     private String getCellTextContent(Element cell) {
-        NodeList paragraphs = cell.getElementsByTagName("text:p");
-        if (paragraphs.getLength() > 0) {
-            return paragraphs.item(0).getTextContent();
+        StringBuilder text = new StringBuilder();
+        boolean first = true;
+        for (Element paragraph : FileHelpers.childElements(cell, "text:p")) {
+            if (!first) {
+                text.append('\n');
+            }
+            first = false;
+            appendText(paragraph, text);
         }
-        return null;
+        return text.toString().isBlank() ? null : text.toString();
+    }
+
+    /**
+     * Repeated spaces, tabs and line breaks are stored as elements
+     */
+    private static void appendText(Node parent, StringBuilder text) {
+        for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+            switch (node.getNodeName()) {
+                case "#text":
+                case "#cdata-section":
+                    text.append(node.getNodeValue());
+                    break;
+                case "text:s":
+                    String count = ((Element) node).getAttribute("text:c");
+                    text.append(" ".repeat(count.isEmpty() ? 1 : Math.min(Integer.parseInt(count), 1 << 16)));
+                    break;
+                case "text:tab":
+                    text.append('\t');
+                    break;
+                case "text:line-break":
+                    text.append('\n');
+                    break;
+                default:
+                    appendText(node, text);
+            }
+        }
     }
 
     /**

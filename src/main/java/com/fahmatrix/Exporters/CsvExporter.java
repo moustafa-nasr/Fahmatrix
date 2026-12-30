@@ -1,9 +1,11 @@
 package com.fahmatrix.Exporters;
 
+import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -90,77 +92,56 @@ public class CsvExporter {
         }
 
         // 3. Write CSV data
-        try (PrintWriter writer = new PrintWriter(new FileWriter(fileName, false))) {
-            // Write headers
-            String[] headers = columns.keySet().toArray(new String[0]);
-            for (int i = 0; i < headers.length; i++) {
-                String tmpValue = headers[i];
+        try (BufferedWriter writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
+            writeRecord(writer, new ArrayList<>(columns.keySet()));
 
-                if (hasQuotes) {
-                    tmpValue = tmpValue.replace("\"", "\"\"");
-                    writer.print("\"" + tmpValue + "\"");
-                } else {
-                    writer.print(tmpValue);
-                }
-                if (i < headers.length - 1) {
-                    writer.print(delimiter);
-                }
-            }
-            writer.println();
-
-            // iteration 1: trasposed data before output
-            // Write data using parallelStream() for better performance with large datasets
-            int longestColumnData = columns.values().stream()
+            int rowCount = columns.values().stream()
                     .mapToInt(List::size)
                     .max()
                     .orElse(0);
 
-            for (int currentIndex = 0; currentIndex < longestColumnData; currentIndex++) {
-                for (int i = 0; i < headers.length; i++) {
-                    String string = headers[i];
-                    boolean isLast = (i == headers.length - 1);
-
-                    Object value = columns.get(string).get(currentIndex);
-                    String tmpValue = value != null ? value.toString() : "null";
-
-                    // TODO escape newline, commas(delimiter) and double qoutes
-                    // https://datatracker.ietf.org/doc/html/rfc4180#page-2
-                    if (hasQuotes) {
-                        tmpValue = tmpValue.replace("\"", "\"\"");
-                        writer.print("\"" + tmpValue + "\"");
-                    } else {
-                        writer.print(tmpValue);
-                    }
-
-                    if (!isLast)
-                        writer.print(delimiter);
+            List<Object> row = new ArrayList<>(columns.size());
+            for (int i = 0; i < rowCount; i++) {
+                row.clear();
+                for (List<Object> values : columns.values()) {
+                    row.add(i < values.size() ? values.get(i) : null);
                 }
-                writer.println();
+                writeRecord(writer, row);
             }
-
-            // iteration 2: data output must be transposed before calling saveCSV
-            // Write data using parallelStream() for better performance with large datasets
-            // columns.values().stream().parallel().forEachOrdered(values -> {
-            // for (Object value : values) {
-
-            // String tmpValue = value.toString();
-
-            // // TODO escape newline, commas(delimiter) and double qoutes
-            // https://datatracker.ietf.org/doc/html/rfc4180#page-2
-            // if (hasQuotes) {
-            // tmpValue = tmpValue.replace("\"", "\"\"");
-            // writer.print("\"" + tmpValue + "\"");
-            // } else {
-            // writer.print(tmpValue);
-            // }
-            // if (values.indexOf(value) < values.size() - 1) {
-            // writer.print(delimiter);
-            // }
-            // }
-            // writer.println();
-            // });
-
         }
+    }
+
+    /**
+     * Writes one line. Nulls are written as empty values.
+     */
+    private void writeRecord(BufferedWriter writer, List<Object> values) throws IOException {
+        // A lone null would be a blank line, which readers skip
+        if (values.size() == 1 && values.get(0) == null) {
+            writer.write("\"\"");
+        } else {
+            for (int i = 0; i < values.size(); i++) {
+                if (i > 0) {
+                    writer.write(delimiter);
+                }
+                if (values.get(i) != null) {
+                    writer.write(format(values.get(i).toString()));
+                }
+            }
+        }
+        writer.newLine();
+    }
+
+    /**
+     * Quotes the value if asked to, or if it can't be read back without quotes
+     * https://datatracker.ietf.org/doc/html/rfc4180#page-2
+     */
+    private String format(String value) {
+        boolean needsQuotes = hasQuotes || value.isEmpty() || !value.equals(value.strip());
+        for (int i = 0; i < value.length() && !needsQuotes; i++) {
+            char c = value.charAt(i);
+            needsQuotes = c == delimiter || c == '"' || c == '\n' || c == '\r';
+        }
+        return needsQuotes ? "\"" + value.replace("\"", "\"\"") + "\"" : value;
     }
 
 }

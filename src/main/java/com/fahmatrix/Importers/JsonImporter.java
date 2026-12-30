@@ -1,298 +1,321 @@
 package com.fahmatrix.Importers;
 
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
+/**
+ * Reads a JSON array of objects, one object per row.
+ * <br>
+ * Keys missing from an object become null. Nested objects and arrays are not
+ * expanded, they are kept as JSON text.
+ */
 public class JsonImporter {
 
-    private static final long MEMORY_EFFICIENT_THRESHOLD = 10_000_000; // 10MB
+    private static final Pattern NUMBER = Pattern.compile("-?(?:0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
+
     private Map<String, List<Object>> columns = new LinkedHashMap<>();
     private List<String> index = new ArrayList<>();
 
+    // Parser state
+    private BufferedReader reader;
+    private int next;
+    private long line;
+
     /**
-     * Reads JSON data from a text file.
-     * <br>
-     * This method attempts to read the entire file into memory if it is under the
-     * specified threshold. If the file size exceeds this threshold, it will switch
-     * to streaming mode to avoid OutOfMemoryErrors.
+     * Reads JSON data from a UTF-8 text file.
      * <br>
      * 
      * @param filePath the path to the JSON file
-     * @throws IOException if there is an issue reading the file
+     * @throws IOException if the file can't be read or is not a JSON array of
+     *                     objects
      */
     public void readJSON(String filePath) throws IOException {
-        long fileSize = Files.size(Paths.get(filePath));
+        columns = new LinkedHashMap<>();
+        index = new ArrayList<>();
 
-        if (fileSize < MEMORY_EFFICIENT_THRESHOLD) {
-            try {
-                readJSONInMemory(filePath);
-            } catch (OutOfMemoryError e) {
-                // If we run out of memory, clear and switch to streaming
-
-                if (columns != null) {
-                    columns.clear();
-                    columns = null;
-                }
-                if (index != null) {
-                    index.clear();
-                    index = null;
-                }
-
-                // Give JVM a moment to clean up naturally
-                try {
-                    Thread.sleep(100); // Brief pause to allow natural GC
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                }
-
-                columns = new HashMap<>();
-                index = new ArrayList<>();
-
-                readJSONStreaming(filePath);
+        try (BufferedReader input = Files.newBufferedReader(Paths.get(filePath), StandardCharsets.UTF_8)) {
+            reader = input;
+            line = 1;
+            next = -1;
+            advance();
+            if (next == '\uFEFF') { // byte order mark
+                advance();
             }
-        } else {
-            readJSONStreaming(filePath);
+
+            skipWhitespace();
+            if (next != '[') {
+                throw error("Must be a JSON array of objects");
+            }
+            advance();
+            skipWhitespace();
+            if (next == ']') {
+                advance();
+            } else {
+                do {
+                    addRow(readObject());
+                } while (hasMore(']'));
+            }
+            skipWhitespace();
+            if (next != -1) {
+                throw error("Unexpected text after the array");
+            }
+        } finally {
+            reader = null;
+        }
+
+        for (List<Object> values : columns.values()) {
+            padWithNulls(values, index.size());
         }
     }
 
     /**
-     * Reads JSON from a text file into memory.
-     * <br>
-     * This method reads the entire file into memory and parses it as a JSON array
-     * of objects. It is only used when the file size is under the specified
-     * threshold.
-     * <br>
-     * 
-     * @param filePath the path to the JSON file
-     * @throws IOException if there is an issue reading the file
+     * Adds a parsed object as a row. Keys seen for the first time add a new column.
      */
-    private void readJSONInMemory(String filePath) throws IOException {
-        String content = new String(Files.readAllBytes(Paths.get(filePath)));
-        content = content.trim();
-
-        if (content.startsWith("[")) {
-            parseJsonArray(content);
-        } else {
-            throw new IOException("Unsupported JSON structure. Must be a JSON array of objects.");
-        }
-    }
-
-    /**
-     * Reads JSON data from a text file in streaming mode.
-     * <br>
-     * This method reads the file line by line, parses each object as a flat JSON
-     * object (i.e., with no nesting), and adds it to the internal data structure.
-     * <br>
-     *
-     * @param filePath the path to the JSON file
-     * @throws IOException if there is an issue reading the file
-     */
-    private void readJSONStreaming(String filePath) throws IOException {
-        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
-            StringBuilder sb = new StringBuilder();
-            boolean insideObject = false;
-            int braceCount = 0;
-            int rowId = 0;
-
-            String line;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-
-                if (line.startsWith("{")) {
-                    insideObject = true;
-                    braceCount = 0;
-                    sb.setLength(0); // reset buffer
-                }
-
-                if (insideObject) {
-                    sb.append(line);
-                    for (char c : line.toCharArray()) {
-                        if (c == '{')
-                            braceCount++;
-                        else if (c == '}')
-                            braceCount--;
-                    }
-
-                    if (braceCount == 0) {
-                        Map<String, Object> parsed = parseFlatJsonObject(sb.toString());
-                        addRow(parsed, rowId++);
-                        insideObject = false;
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Parses a JSON array from the given content.
-     * <br>
-     * This method iterates through the content, identifying and parsing individual
-     * objects within the array.
-     * <br>
-     * 
-     * @param content the JSON array content
-     */
-    private void parseJsonArray(String content) {
-        int rowId = 0;
-        int braceCount = 0;
-        boolean insideObject = false;
-        StringBuilder sb = new StringBuilder();
-
-        for (int i = 1; i < content.length() - 1; i++) {
-            char c = content.charAt(i);
-
-            if (c == '{') {
-                braceCount++;
-                insideObject = true;
-            }
-
-            if (insideObject) {
-                sb.append(c);
-            }
-
-            if (c == '}') {
-                braceCount--;
-                if (braceCount == 0) {
-                    Map<String, Object> parsed = parseFlatJsonObject(sb.toString());
-                    addRow(parsed, rowId++);
-                    sb.setLength(0);
-                    insideObject = false;
-                }
-            }
-        }
-    }
-
-    /**
-     * Parses a flat JSON object from the given content.
-     * <br>
-     * This method iterates through the content, identifying and parsing individual
-     * key-value pairs within the object.
-     * <br>
-     * 
-     * @param json the JSON object content
-     * @return a Map of key-value pairs representing the parsed JSON object
-     */
-    private Map<String, Object> parseFlatJsonObject(String json) {
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        json = json.trim();
-        if (!json.startsWith("{") || !json.endsWith("}"))
-            return result;
-
-        json = json.substring(1, json.length() - 1); // remove braces
-
-        boolean inQuotes = false;
-        boolean escaping = false;
-        // StringBuilder key = new StringBuilder();
-        // StringBuilder value = new StringBuilder();
-        // boolean parsingKey = true;
-        List<String> pairs = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-
-        for (int i = 0; i < json.length(); i++) {
-            char c = json.charAt(i);
-            current.append(c);
-
-            if (c == '"' && !escaping) {
-                inQuotes = !inQuotes;
-            }
-
-            if (c == '\\' && !escaping) {
-                escaping = true;
-                continue;
-            }
-
-            if (!inQuotes && c == ',') {
-                pairs.add(current.substring(0, current.length() - 1).trim());
-                current.setLength(0);
-            }
-
-            escaping = false;
-        }
-
-        if (current.length() > 0) {
-            pairs.add(current.toString().trim());
-        }
-
-        for (String pair : pairs) {
-            int colonIdx = pair.indexOf(':');
-            if (colonIdx == -1)
-                continue;
-
-            String rawKey = pair.substring(0, colonIdx).trim();
-            String rawValue = pair.substring(colonIdx + 1).trim();
-
-            rawKey = unquote(rawKey);
-            Object parsedValue = parseValue(rawValue);
-            result.put(rawKey, parsedValue);
-        }
-
-        return result;
-    }
-
-    /**
-     * Adds a new row to the internal data structure.
-     * <br>
-     * This method takes a parsed JSON object and adds its key-value pairs to the
-     * columns Map, as well as adding a new index entry.
-     * <br>
-     * 
-     * @param row   the parsed JSON object
-     * @param rowId the ID of the row being added
-     */
-    private void addRow(Map<String, Object> row, int rowId) {
+    private void addRow(Map<String, Object> row) {
         for (Map.Entry<String, Object> entry : row.entrySet()) {
-            columns.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).add(entry.getValue());
+            List<Object> values = columns.computeIfAbsent(entry.getKey(), k -> new ArrayList<>());
+            padWithNulls(values, index.size());
+            values.add(entry.getValue());
         }
-        index.add("row_" + rowId);
+        index.add("row_" + index.size());
     }
 
     /**
-     * Parses a value from the given raw string.
-     * <br>
-     * This method attempts to parse the raw string as a number or boolean, and
-     * returns it as an Object. If the parsing fails, it will return the raw string
-     * itself.
-     * <br>
-     *
-     * @param rawValue the raw string to be parsed
-     * @return the parsed value as an Object
+     * Appends nulls until the list has the given size.
      */
-    private Object parseValue(String rawValue) {
-        if (rawValue.startsWith("\"") && rawValue.endsWith("\"")) {
-            return unquote(rawValue);
-        } else if ("null".equalsIgnoreCase(rawValue)) {
-            return null;
-        } else if ("true".equalsIgnoreCase(rawValue) || "false".equalsIgnoreCase(rawValue)) {
-            return Boolean.parseBoolean(rawValue);
-        } else {
-            try {
-                if (rawValue.contains(".") || rawValue.contains("e") || rawValue.contains("E")) {
-                    return Double.parseDouble(rawValue);
-                } else {
-                    return Long.parseLong(rawValue);
-                }
-            } catch (NumberFormatException e) {
-                return rawValue;
+    private static void padWithNulls(List<Object> values, int size) {
+        while (values.size() < size) {
+            values.add(null);
+        }
+    }
+
+    /**
+     * Reads an object that represents one row.
+     */
+    private Map<String, Object> readObject() throws IOException {
+        Map<String, Object> row = new LinkedHashMap<>();
+        skipWhitespace();
+        expect('{');
+        skipWhitespace();
+        if (next == '}') {
+            advance();
+            return row;
+        }
+        do {
+            skipWhitespace();
+            String key = readString();
+            skipWhitespace();
+            expect(':');
+            skipWhitespace();
+            row.put(key, readValue());
+        } while (hasMore('}'));
+        return row;
+    }
+
+    /**
+     * Consumes a comma (true) or the closing character (false)
+     */
+    private boolean hasMore(char close) throws IOException {
+        skipWhitespace();
+        if (next == ',') {
+            advance();
+            return true;
+        }
+        expect(close);
+        return false;
+    }
+
+    /**
+     * Reads the value of a key.
+     */
+    private Object readValue() throws IOException {
+        if (next == '"')
+            return readString();
+        if (next == '{' || next == '[')
+            return readNestedAsText();
+
+        StringBuilder sb = new StringBuilder();
+        while (next != -1 && next != ',' && next != '}' && next != ']' && !isWhitespace(next)) {
+            sb.append((char) next);
+            advance();
+        }
+        String text = sb.toString();
+        switch (text) {
+            case "null":
+                return null;
+            case "true":
+                return true;
+            case "false":
+                return false;
+            default:
+                return parseNumber(text);
+        }
+    }
+
+    /**
+     * Converts a number to Long, or to Double if it has a fraction or an exponent.
+     */
+    private Object parseNumber(String text) throws IOException {
+        var matcher = NUMBER.matcher(text);
+        if (!matcher.matches()) {
+            throw error("Invalid value '" + text + "'");
+        }
+        if (matcher.group(1) != null || matcher.group(2) != null)
+            return Double.parseDouble(text);
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            return text; // larger than a long, keep all the digits
+        }
+    }
+
+    /**
+     * Reads a quoted string and decodes its escape sequences.
+     */
+    private String readString() throws IOException {
+        expect('"');
+        StringBuilder sb = new StringBuilder();
+        while (next != '"') {
+            if (next == -1) {
+                throw error("String is never closed");
+            }
+            if (next == '\\') {
+                advance();
+                sb.append(readEscape());
+            } else {
+                sb.append((char) next);
+                advance();
             }
         }
+        advance();
+        return sb.toString();
     }
 
     /**
-     * Removes double quotes from a string.
-     * <br>
-     * 
-     * @param str the input string
-     * @return the input string with double quotes removed
+     * Decodes the escape sequence after a backslash.
      */
-    private String unquote(String str) {
-        if (str == null || str.length() < 2)
-            return str;
-        if (str.startsWith("\"") && str.endsWith("\"")) {
-            return str.substring(1, str.length() - 1).replace("\\\"", "\"");
+    private char readEscape() throws IOException {
+        int c = next;
+        advance();
+        switch (c) {
+            case '"':
+            case '\\':
+            case '/':
+                return (char) c;
+            case 'b':
+                return '\b';
+            case 'f':
+                return '\f';
+            case 'n':
+                return '\n';
+            case 'r':
+                return '\r';
+            case 't':
+                return '\t';
+            case 'u':
+                int code = 0;
+                for (int i = 0; i < 4; i++) {
+                    int digit = next == -1 ? -1 : Character.digit((char) next, 16);
+                    if (digit == -1) {
+                        throw error("Invalid unicode escape");
+                    }
+                    code = code * 16 + digit;
+                    advance();
+                }
+                return (char) code;
+            default:
+                throw error("Invalid escape sequence");
         }
-        return str;
+    }
+
+    /**
+     * Copies a nested object or array without interpreting it. Not recursive, so deep
+     * nesting can't overflow the stack.
+     */
+    private String readNestedAsText() throws IOException {
+        StringBuilder sb = new StringBuilder();
+        Deque<Integer> closers = new ArrayDeque<>();
+        boolean inString = false;
+        do {
+            if (next == -1) {
+                throw error("Nested value is never closed");
+            }
+            int c = next;
+            sb.append((char) c);
+            advance();
+
+            if (inString) {
+                if (c == '\\' && next != -1) {
+                    sb.append((char) next);
+                    advance();
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{') {
+                closers.push((int) '}');
+            } else if (c == '[') {
+                closers.push((int) ']');
+            } else if ((c == '}' || c == ']') && closers.pop() != c) {
+                throw error("Mismatched brackets");
+            }
+        } while (!closers.isEmpty());
+        return sb.toString();
+    }
+
+    /**
+     * Moves to the next character and keeps track of the line number.
+     */
+    private void advance() throws IOException {
+        if (next == '\n') {
+            line++;
+        }
+        next = reader.read();
+    }
+
+    /**
+     * Moves past the given character, or fails if the next one is different.
+     */
+    private void expect(char c) throws IOException {
+        if (next != c) {
+            throw error("Expected '" + c + "' but found "
+                    + (next == -1 ? "the end of the file" : "'" + (char) next + "'"));
+        }
+        advance();
+    }
+
+    /**
+     * Moves to the next character that is not whitespace.
+     */
+    private void skipWhitespace() throws IOException {
+        while (isWhitespace(next)) {
+            advance();
+        }
+    }
+
+    /**
+     * Checks for the four whitespace characters allowed by JSON.
+     */
+    private static boolean isWhitespace(int c) {
+        return c == ' ' || c == '\n' || c == '\r' || c == '\t';
+    }
+
+    /**
+     * Creates an exception that includes the current line number.
+     */
+    private IOException error(String message) {
+        return new IOException("Invalid JSON at line " + line + ": " + message);
     }
 
     /**
