@@ -1,7 +1,11 @@
 package com.fahmatrix.Exporters;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
+
+import com.fahmatrix.Helpers.FileHelpers;
 
 /**
  * A class responsible for exporting data in JSON format.
@@ -71,7 +75,7 @@ public class JsonExporter {
         }
 
         // 3. Write JSON
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName, false))) {
+        try (BufferedWriter writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
             writer.write("[\n");
 
             String[] headers = columns.keySet().toArray(new String[0]);
@@ -116,7 +120,7 @@ public class JsonExporter {
      * @return JSON value as a string ex: "Joe",15,105.5,true
      */
     private String serializeJsonValue(Object value) {
-        if (value == null) {
+        if (value == null || FileHelpers.isNonFinite(value)) {
             return "null";
         } else if (value instanceof Number || value instanceof Boolean) {
             return value.toString();
@@ -133,12 +137,39 @@ public class JsonExporter {
      * @return Escapsd string
      */
     private String escapeString(String input) {
-        return input.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\b", "\\b")
-                .replace("\f", "\\f")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t");
+        StringBuilder sb = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            switch (c) {
+                case '\\':
+                    sb.append("\\\\");
+                    break;
+                case '"':
+                    sb.append("\\\"");
+                    break;
+                case '\b':
+                    sb.append("\\b");
+                    break;
+                case '\f':
+                    sb.append("\\f");
+                    break;
+                case '\n':
+                    sb.append("\\n");
+                    break;
+                case '\r':
+                    sb.append("\\r");
+                    break;
+                case '\t':
+                    sb.append("\\t");
+                    break;
+                default:
+                    if (c < ' ') {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        return sb.toString();
     }
 }

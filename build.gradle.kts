@@ -19,9 +19,6 @@ sonar {
 
 
 java {
-    toolchain {
-        languageVersion.set(JavaLanguageVersion.of(17))
-    }
     withSourcesJar()  // ← Recommended
     withJavadocJar()  // ← Recommended
 }
@@ -33,7 +30,6 @@ publishing {
             
             groupId = "com.fahmatrix"
             artifactId = "fahmatrix" // replace with your actual artifact name
-            version = "0.1.5"
         }
     }
 }
@@ -43,12 +39,15 @@ repositories {
 }
 
 dependencies {
-    // Add your dependencies here
-    // testImplementation("org.junit.jupiter:junit-jupiter:5.9.2")
-    // testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    
-    // Example implementation dependency:
-    // implementation("com.google.guava:guava:31.1-jre")
+    // Test-only: the published library must stay free of runtime dependencies.
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// Build with any JDK 17+, always targeting the Java 17 API and bytecode.
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
+    options.encoding = "UTF-8"
 }
 
 tasks.test {

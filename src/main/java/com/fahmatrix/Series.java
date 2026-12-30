@@ -42,6 +42,16 @@ public class Series {
     }
 
     /**
+     * Number of values, including nulls
+     * <br>
+     * 
+     * @return number of values
+     */
+    public int size() {
+        return values.size();
+    }
+
+    /**
      * Get certain cell data
      * <br>
      * 

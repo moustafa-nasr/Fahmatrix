@@ -183,19 +183,21 @@ public class DataSelector {
      * @return final data as DataFrame
      */
     public DataFrame get() {
-        DataFrame dataToSelect = this.filteredData; // Use filtered data if any filters were applied
+        // Labels and positions can be mixed, ex: rows(1, 2).columns("name")
+        DataFrame result = this.filteredData; // Use filtered data if any filters were applied
 
-        if (rowLabels != null || colLabels != null) {
-            return dataToSelect.getByLabels(
-                    rowLabels != null ? rowLabels : new String[0],
-                    colLabels != null ? colLabels : new String[0]);
-        } else if (rowIndices != null || colIndices != null) {
-            return dataToSelect.getByPositions(
-                    rowIndices != null ? rowIndices : new int[0],
-                    colIndices != null ? colIndices : new int[0]);
-        } else {
-            return dataToSelect; // Return filtered data if no row/column selection
+        if (rowLabels != null && rowLabels.length > 0) {
+            result = result.getRowsByLabel(rowLabels);
+        } else if (rowIndices != null && rowIndices.length > 0) {
+            result = result.getRowsByPosition(rowIndices);
         }
+
+        if (colLabels != null && colLabels.length > 0) {
+            result = result.getColumnsByLabel(colLabels);
+        } else if (colIndices != null && colIndices.length > 0) {
+            result = result.getColumnsByPosition(colIndices);
+        }
+        return result;
     }
 
     /**
@@ -207,13 +209,17 @@ public class DataSelector {
      * @return final value
      */
     public Object getValue() {
-        DataFrame dataToSelect = this.filteredData; // Use filtered data if any filters were applied
-
-        if (rowLabels != null && colLabels != null && rowLabels.length == 1 && colLabels.length == 1) {
-            return dataToSelect.getByLabel(rowLabels[0], colLabels[0]);
-        } else if (rowIndices != null && colIndices != null && rowIndices.length == 1 && colIndices.length == 1) {
-            return dataToSelect.getByPosition(rowIndices[0], colIndices[0]);
+        boolean oneRow = rowLabels != null ? rowLabels.length == 1 : rowIndices != null && rowIndices.length == 1;
+        boolean oneColumn = colLabels != null ? colLabels.length == 1 : colIndices != null && colIndices.length == 1;
+        if (!oneRow || !oneColumn) {
+            throw new IllegalStateException("Single value access requires exactly one row and one column");
         }
-        throw new IllegalStateException("Single value access requires exactly one row and one column");
+
+        DataFrame dataToSelect = this.filteredData; // Use filtered data if any filters were applied
+        if (rowLabels != null && colLabels != null)
+            return dataToSelect.getByLabel(rowLabels[0], colLabels[0]);
+        if (rowLabels == null && colLabels == null)
+            return dataToSelect.getByPosition(rowIndices[0], colIndices[0]);
+        return get().getByPosition(0, 0);
     }
 }
