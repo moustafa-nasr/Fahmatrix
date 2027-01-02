@@ -11,8 +11,8 @@ import com.fahmatrix.SortKey;
  */
 public class FilterAndSortExample {
     /*
-     * javac -cp build/libs/fahmatrix-0.1.6.jar examples/FilterAndSortExample.java
-     * java -cp build/libs/fahmatrix-0.1.6.jar:examples FilterAndSortExample
+     * javac -cp build/libs/fahmatrix-0.2.0.jar examples/FilterAndSortExample.java
+     * java -cp build/libs/fahmatrix-0.2.0.jar:examples FilterAndSortExample
      * (on Windows use ; instead of : between the paths)
      */
 
