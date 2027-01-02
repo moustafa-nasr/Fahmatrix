@@ -1,4 +1,4 @@
-# Fahmatrix [![Version](https://img.shields.io/badge/version-0.1.6-yellow)](https://github.com/moustafa-nasr/fahmatrix/releases)
+# Fahmatrix [![Version](https://img.shields.io/badge/version-0.2.0-yellow)](https://github.com/moustafa-nasr/fahmatrix/releases)
 [![Docs](https://img.shields.io/badge/Javadoc-online-blue)](https://moustafa-nasr.github.io/Fahmatrix/)  [![Java](https://img.shields.io/badge/Java-17+-brightgreen?logo=java)](https://openjdk.org/) [![Platform](https://img.shields.io/badge/Platform-JVM-lightgrey)]() [![License](https://img.shields.io/github/license/moustafa-nasr/fahmatrix)](https://github.com/moustafa-nasr/fahmatrix/blob/main/LICENSE)
 
 
@@ -53,7 +53,7 @@ Add to pom.xml
 <dependency>
   <groupId>com.fahmatrix</groupId>
   <artifactId>fahmatrix</artifactId>
-  <version>0.1.6</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -63,7 +63,7 @@ Add to build.gradle.kts
 
 ```kotlin
 dependencies {
-  implementation("com.fahmatrix:fahmatrix:0.1.6")
+  implementation("com.fahmatrix:fahmatrix:0.2.0")
 }
 
 ```
@@ -74,7 +74,7 @@ Add to build.gradle
 
 ```java
 dependencies {
-  implementation 'com.fahmatrix:fahmatrix:0.1.6'
+  implementation 'com.fahmatrix:fahmatrix:0.2.0'
 }
 
 ```
@@ -94,7 +94,7 @@ Add to pom.xml
   	<dependency>
 	    <groupId>com.github.moustafa-nasr</groupId>
 	    <artifactId>Fahmatrix</artifactId>
-	    <version>v0.1.6</version>
+	    <version>v0.2.0</version>
 	</dependency>
 
 ```
@@ -114,7 +114,7 @@ For Java add to build.gradle
 	}
 
     dependencies {
-	        implementation 'com.github.moustafa-nasr:Fahmatrix:v0.1.6'
+	        implementation 'com.github.moustafa-nasr:Fahmatrix:v0.2.0'
 	}
 
 ```
@@ -132,7 +132,7 @@ For Kotlin add to build.gradle.kts
 	}
 
     dependencies {
-	        implementation("com.github.moustafa-nasr:Fahmatrix:v0.1.6")
+	        implementation("com.github.moustafa-nasr:Fahmatrix:v0.2.0")
 	}
 
 ```

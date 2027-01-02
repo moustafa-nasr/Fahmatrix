@@ -1,0 +1,3 @@
+# The library needs Java 17 or later to build
+jdk:
+  - openjdk17

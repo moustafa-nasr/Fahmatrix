@@ -13,8 +13,8 @@ import com.fahmatrix.SortOrder;
  */
 public class GroupAndJoinExample {
     /*
-     * javac -cp build/libs/fahmatrix-0.1.6.jar examples/GroupAndJoinExample.java
-     * java -cp build/libs/fahmatrix-0.1.6.jar:examples GroupAndJoinExample
+     * javac -cp build/libs/fahmatrix-0.2.0.jar examples/GroupAndJoinExample.java
+     * java -cp build/libs/fahmatrix-0.2.0.jar:examples GroupAndJoinExample
      * (on Windows use ; instead of : between the paths)
      */
 
