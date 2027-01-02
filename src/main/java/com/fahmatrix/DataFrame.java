@@ -76,8 +76,12 @@ public class DataFrame {
      */
     public DataFrame(List<String> index, Map<String, List<Object>> columns) {
         this.index = new ArrayList<>(index);
-        this.columns = toColumnData(columns);
-        this.columns.forEach(this::checkLength);
+        this.columns = new LinkedHashMap<>(); // keeps the column order
+        for (Map.Entry<String, List<Object>> column : columns.entrySet()) {
+            ColumnData values = ColumnData.of(column.getValue());
+            checkLength(column.getKey(), values);
+            this.columns.put(column.getKey(), values);
+        }
     }
 
     /**

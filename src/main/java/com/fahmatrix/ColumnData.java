@@ -20,6 +20,22 @@ abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
     static final long MAX_EXACT_INTEGER = 1L << 53;
 
     /**
+     * Compares the values like any other list, the column type is not compared.
+     */
+    @Override
+    public boolean equals(Object other) {
+        return super.equals(other);
+    }
+
+    /**
+     * Hash code of the values, as required by equals.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
+    }
+
+    /**
      * Type of the values.
      */
     abstract ColumnType type();

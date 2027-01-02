@@ -1,6 +1,7 @@
 package com.fahmatrix.Helpers;
 
 import java.util.AbstractList;
+import java.util.List;
 import java.util.RandomAccess;
 
 /**
@@ -30,7 +31,7 @@ public final class RowIndex extends AbstractList<String> implements RandomAccess
      * @param size   number of rows
      * @return the labels
      */
-    public static RowIndex range(String prefix, int size) {
+    public static List<String> range(String prefix, int size) {
         return new RowIndex(prefix, size, null);
     }
 
@@ -41,7 +42,7 @@ public final class RowIndex extends AbstractList<String> implements RandomAccess
      * @param positions row positions
      * @return the original labels of these rows
      */
-    public RowIndex select(int[] positions) {
+    public List<String> select(int[] positions) {
         int[] selected = new int[positions.length];
         for (int i = 0; i < positions.length; i++) {
             selected[i] = numberAt(positions[i]);
@@ -84,6 +85,22 @@ public final class RowIndex extends AbstractList<String> implements RandomAccess
         } catch (NumberFormatException e) {
             return -1;
         }
+    }
+
+    /**
+     * Compares the values like any other list, it is equal to a list of the same labels.
+     */
+    @Override
+    public boolean equals(Object other) {
+        return super.equals(other);
+    }
+
+    /**
+     * Hash code of the values, as required by equals.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
     }
 
     /**
