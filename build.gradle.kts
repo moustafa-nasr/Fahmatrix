@@ -33,6 +33,8 @@ repositories {
 
 dependencies {
     // Test-only: the published library must stay free of runtime dependencies.
+    // After changing a version, update the expected checksums with
+    // ./gradlew --write-verification-metadata sha256 build
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

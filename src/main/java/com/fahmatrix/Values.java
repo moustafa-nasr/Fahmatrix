@@ -112,7 +112,11 @@ final class Values {
 
     /**
      * Exact value of a number. Infinity is replaced by a number larger than any double.
+     * <br>
+     * BigDecimal.valueOf, which code analysers suggest, rounds large numbers. Filters
+     * would then find 2^62 different from itself, see FilterTest.
      */
+    @SuppressWarnings("java:S2111")
     private static BigDecimal toBigDecimal(Number value) {
         if (value instanceof BigDecimal decimal) {
             return decimal;
@@ -125,7 +129,6 @@ final class Values {
             if (Double.isInfinite(number)) {
                 return BigDecimal.valueOf(Math.signum(number)).scaleByPowerOfTen(400);
             }
-            // The exact value is needed here, BigDecimal.valueOf rounds large numbers
             return new BigDecimal(number); // skipcq: JAVA-W0008
         }
         return new BigDecimal(value.toString());
