@@ -3,8 +3,10 @@ package com.fahmatrix;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.MalformedInputException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -439,6 +441,148 @@ public class DataFrame {
         DataFrame selected = create(index, newColumns);
         return rowIndices.length == 0 ? selected
                 : selected.selectRows(Arrays.stream(rowIndices).filter(i -> i >= 0 && i < index.size()).toArray());
+    }
+
+    /**
+     * Select the rows that match a filter
+     * <br>
+     * Example: {@code df.filter(col("age").gt(30).and(col("city").eq("Cairo")))}, with
+     * {@code import static com.fahmatrix.Filter.col}
+     * <br>
+     * 
+     * @param filter condition, see {@link Filter}
+     * @return New DataFrame with only the matching rows
+     * @throws IllegalArgumentException if a column does not exist, or its type does not
+     *                                  fit the filter
+     */
+    public DataFrame filter(Filter filter) {
+        return selectRows(new FilterEvaluator(this::requireColumn, index.size()).findRows(filter));
+    }
+
+    /**
+     * Sort the rows from the smallest to the largest value
+     * <br>
+     * Rows with equal values keep their order, and missing values are last
+     * <br>
+     * 
+     * @param columnNames columns to sort by, the first one is the most important
+     * @return New DataFrame with the sorted rows
+     */
+    public DataFrame sortBy(String... columnNames) {
+        return sortBy(Arrays.stream(columnNames).map(SortKey::asc).toArray(SortKey[]::new));
+    }
+
+    /**
+     * Sort the rows by one column
+     * <br>
+     * Rows with equal values keep their order, and missing values are last
+     * <br>
+     * 
+     * @param columnName column to sort by
+     * @param order      direction
+     * @return New DataFrame with the sorted rows
+     */
+    public DataFrame sortBy(String columnName, SortOrder order) {
+        return sortBy(new SortKey(columnName, order));
+    }
+
+    /**
+     * Sort the rows by columns with different directions
+     * <br>
+     * Example: {@code df.sortBy(SortKey.asc("city"), SortKey.desc("age"))}
+     * <br>
+     * Rows with equal values keep their order, and missing values are last
+     * <br>
+     * 
+     * @param keys columns to sort by, the first one is the most important
+     * @return New DataFrame with the sorted rows
+     * @throws IllegalArgumentException if a column has values that can't be compared with
+     *                                  each other, such as numbers and text
+     */
+    public DataFrame sortBy(SortKey... keys) {
+        if (keys.length == 0) {
+            throw new IllegalArgumentException("No column to sort by");
+        }
+        Comparator<Integer> comparator = createRowComparator(keys[0]);
+        for (int i = 1; i < keys.length; i++) {
+            comparator = comparator.thenComparing(createRowComparator(keys[i]));
+        }
+        Integer[] rows = IntStream.range(0, index.size()).boxed().toArray(Integer[]::new);
+        Arrays.sort(rows, comparator);
+        return selectRows(Arrays.stream(rows).mapToInt(Integer::intValue).toArray());
+    }
+
+    /**
+     * Compares two row positions by the values of one column.
+     */
+    private Comparator<Integer> createRowComparator(SortKey key) {
+        ColumnData data = requireColumn(key.column());
+        if (data.type() == ColumnType.MIXED
+                && data.asList().stream().anyMatch(v -> v != null && Values.kindOf(v) != Values.Kind.NUMBER)) {
+            throw new IllegalArgumentException("Column '" + key.column()
+                    + "' has values of different types and can't be sorted, convert it with asType first");
+        }
+        int direction = key.order() == SortOrder.ASC ? 1 : -1;
+        return (a, b) -> {
+            Object first = data.get(a);
+            Object second = data.get(b);
+            boolean firstMissing = Values.isMissing(first);
+            boolean secondMissing = Values.isMissing(second);
+            if (firstMissing || secondMissing) {
+                return Boolean.compare(firstMissing, secondMissing);
+            }
+            return direction * Integer.signum(Values.compare(first, second));
+        };
+    }
+
+    /**
+     * Remove the rows with a null
+     * <br>
+     * 
+     * @param columnNames columns to check, all of them if none is given
+     * @return New DataFrame without these rows
+     */
+    public DataFrame dropNulls(String... columnNames) {
+        List<String> names = columnNames.length == 0 ? getColumnNames() : Arrays.asList(columnNames);
+        List<ColumnData> checked = names.stream().map(this::requireColumn).toList();
+        return selectRows(IntStream.range(0, index.size())
+                .filter(row -> checked.stream().noneMatch(data -> data.isNull(row)))
+                .toArray());
+    }
+
+    /**
+     * Replace the nulls of a column
+     * <br>
+     * 
+     * @param columnName column name
+     * @param value      replacement, must fit the column type. Dates can also be ISO 8601
+     *                   text
+     * @return New DataFrame with the filled column
+     * @throws IllegalArgumentException if the value does not fit the column type
+     */
+    public DataFrame fillNulls(String columnName, Object value) {
+        ColumnData data = requireColumn(columnName);
+        if (Values.isMissing(value)) {
+            throw new IllegalArgumentException("Can't fill column '" + columnName + "' with a missing value");
+        }
+        int nullCount = data.nullCount();
+        // TEXT is only the default of a column without any value, take the type of the replacement
+        boolean isEmpty = data.type() == ColumnType.TEXT && nullCount == data.size();
+        Object fitted = isEmpty ? value : Values.fitToColumn(columnName, data.type(), value);
+        if (data.type() == ColumnType.INTEGER && !(fitted instanceof Long)
+                || data.type() == ColumnType.DATE && !(fitted instanceof LocalDate)) {
+            throw new IllegalArgumentException("Column '" + columnName + "' is " + data.type() + ", " + value
+                    + " does not fit. Convert the column with asType first");
+        }
+        if (nullCount == 0) {
+            return create(index, new LinkedHashMap<>(columns));
+        }
+
+        List<Object> filled = new ArrayList<>(data.asList());
+        filled.replaceAll(v -> v == null ? fitted : v);
+        Map<String, ColumnData> newColumns = new LinkedHashMap<>(columns);
+        newColumns.put(columnName, isEmpty ? ColumnData.of(filled) : ColumnData.of(filled, data.type()));
+        return create(index, newColumns);
     }
 
     /**

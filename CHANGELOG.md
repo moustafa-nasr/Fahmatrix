@@ -34,6 +34,8 @@
 
 ### Added
 
+- `DataFrame.filter()` with conditions on numbers, text, booleans and dates, combined with `and`, `or` and `not`.
+- `DataFrame.sortBy()` for one or more columns, `dropNulls()` and `fillNulls()`.
 - Column types: `DataFrame.schema()`, `DataFrame.asType()`, `Series.type()` and `Series.nullCount()`. Numbers are stored in primitive arrays.
 - `DataFrame.getColumnNames()` and `Series.size()`.
 - Unit tests and continuous integration on Java 17 and 21.

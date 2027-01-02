@@ -210,6 +210,24 @@ System.out.println(df.schema());
 DataFrame clean = df.asType("price", ColumnType.DECIMAL, "n/a", "-");
 ```
 
+### Filter, sort and missing values
+
+```java
+import static com.fahmatrix.Filter.col;
+
+DataFrame result = df
+        .filter(col("age").gt(30).and(col("city").in("Cairo", "Giza")))
+        .sortBy(SortKey.asc("city"), SortKey.desc("age"));
+
+df.filter(col("joined").between("2024-01-01", "2024-12-31")); // DATE column
+df.filter(col("name").startsWith("A").or(col("name").isNull()));
+
+df.dropNulls("age");        // remove the rows without an age
+df.fillNulls("salary", 0);  // replace missing salaries
+```
+
+Filters are checked against the column types first, so comparing a number column with text is an error instead of an empty result. Missing values match no comparison, not even a negated one, and are sorted last.
+
 ### How files are read
 
 - CSV and JSON files must be UTF-8. The CSV delimiter is detected from the header
@@ -221,8 +239,6 @@ DataFrame clean = df.asType("price", ColumnType.DECIMAL, "n/a", "-");
 
 ### Coming Soon:
 
-- Filter data by arithmetic operations (gt, lt, eq, neq)
-- Filter data by Logic operations (and, or, not)
 - GroupBy and pivot tables
 - Nested JSON Data
 - Data import/export for HTML, Xml, Parquet and more ..
