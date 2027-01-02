@@ -58,6 +58,10 @@ class FilterTest {
         df.addColumn("n", Arrays.asList(9007199254740992L, 9007199254740993L));
         assertEquals(List.of(9007199254740993L), column(df.filter(col("n").gt(9007199254740992.0)), "n"));
         assertEquals(2, df.filter(col("n").lt(Double.POSITIVE_INFINITY)).getColumn("n").size());
+
+        DataFrame max = new DataFrame();
+        max.addColumn("n", Arrays.asList(Long.MAX_VALUE)); // 2^63 - 1, the double is 2^63
+        assertEquals(1, max.filter(col("n").lt(0x1p63)).getColumn("n").size());
     }
 
     @Test

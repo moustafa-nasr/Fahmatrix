@@ -6,6 +6,9 @@ import com.fahmatrix.DataFrame;
 import com.fahmatrix.Filter;
 import com.fahmatrix.SortKey;
 
+/**
+ * Filters and sorts rows, and handles missing values.
+ */
 public class FilterAndSortExample {
     /*
      * javac -cp build/libs/fahmatrix-0.1.6.jar examples/FilterAndSortExample.java

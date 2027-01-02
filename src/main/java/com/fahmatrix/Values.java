@@ -2,6 +2,7 @@ package com.fahmatrix;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -70,24 +71,24 @@ final class Values {
      * Compares two values of the same kind, except OTHER.
      */
     static int compare(Object a, Object b) {
-        if (a instanceof Number first && b instanceof Number second) {
-            return compareNumbers(first, second);
+        switch (kindOf(a)) {
+            case NUMBER:
+                return compareNumbers((Number) a, (Number) b);
+            case TEXT:
+                return ((String) a).compareTo((String) b);
+            case BOOLEAN:
+                return ((Boolean) a).compareTo((Boolean) b);
+            default:
+                return toDateTime(a).compareTo(toDateTime(b));
         }
-        if (a instanceof String first && b instanceof String second) {
-            return first.compareTo(second);
-        }
-        if (a instanceof Boolean first && b instanceof Boolean second) {
-            return first.compareTo(second);
-        }
-        return toDateTime(a).compareTo(toDateTime(b));
     }
 
     /**
      * Compares the exact values, also when a double can't hold a large whole number.
      */
     private static int compareNumbers(Number a, Number b) {
-        if (a instanceof Long first && b instanceof Long second) {
-            return first.compareTo(second);
+        if (a instanceof Long && b instanceof Long) {
+            return Long.compare(a.longValue(), b.longValue());
         }
         if (isExactAsDouble(a) && isExactAsDouble(b)) {
             double first = a.doubleValue();
@@ -121,7 +122,7 @@ final class Values {
         if (value instanceof Double || value instanceof Float) {
             double number = value.doubleValue();
             return Double.isInfinite(number) ? BigDecimal.valueOf(Math.signum(number)).scaleByPowerOfTen(400)
-                    : new BigDecimal(number);
+                    : new BigDecimal(number, MathContext.UNLIMITED); // all digits, valueOf would round
         }
         return new BigDecimal(value.toString());
     }
