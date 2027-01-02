@@ -62,6 +62,10 @@ class FilterTest {
         DataFrame max = new DataFrame();
         max.addColumn("n", Arrays.asList(Long.MAX_VALUE)); // 2^63 - 1, the double is 2^63
         assertEquals(1, max.filter(col("n").lt(0x1p63)).getColumn("n").size());
+
+        DataFrame power = new DataFrame();
+        power.addColumn("n", Arrays.asList(1L << 62)); // prints as 4.6116860184273879E18, which is less
+        assertEquals(1, power.filter(col("n").eq(0x1p62)).getColumn("n").size());
     }
 
     @Test

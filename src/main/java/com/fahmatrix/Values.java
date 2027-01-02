@@ -2,7 +2,6 @@ package com.fahmatrix;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.MathContext;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -121,8 +120,11 @@ final class Values {
         }
         if (value instanceof Double || value instanceof Float) {
             double number = value.doubleValue();
-            return Double.isInfinite(number) ? BigDecimal.valueOf(Math.signum(number)).scaleByPowerOfTen(400)
-                    : new BigDecimal(number, MathContext.UNLIMITED); // all digits, valueOf would round
+            if (Double.isInfinite(number)) {
+                return BigDecimal.valueOf(Math.signum(number)).scaleByPowerOfTen(400);
+            }
+            // The exact value is needed here, BigDecimal.valueOf rounds large numbers
+            return new BigDecimal(number); // skipcq: JAVA-W0008
         }
         return new BigDecimal(value.toString());
     }
