@@ -97,6 +97,13 @@ public class DataFrame {
     }
 
     /**
+     * Creates a DataFrame from calculated columns, with new row labels.
+     */
+    static DataFrame ofColumns(Map<String, ColumnData> columns, int rowCount) {
+        return create(RowIndex.range("", rowCount), columns);
+    }
+
+    /**
      * Detects the type of each column, keeps the column order.
      */
     private static Map<String, ColumnData> toColumnData(Map<String, List<Object>> columns) {
@@ -518,7 +525,7 @@ public class DataFrame {
     private Comparator<Integer> createRowComparator(SortKey key) {
         ColumnData data = requireColumn(key.column());
         if (data.type() == ColumnType.MIXED
-                && data.asList().stream().anyMatch(v -> v != null && Values.kindOf(v) != Values.Kind.NUMBER)) {
+                && !data.hasOnlyNumbers()) {
             throw new IllegalArgumentException("Column '" + key.column()
                     + "' has values of different types and can't be sorted, convert it with asType first");
         }
@@ -533,6 +540,100 @@ public class DataFrame {
             }
             return direction * Integer.signum(Values.compare(first, second));
         };
+    }
+
+    /**
+     * Group the rows with the same values in some columns
+     * <br>
+     * Example: {@code df.groupBy("city").agg(mean("salary"), count())}, with
+     * {@code import static com.fahmatrix.Aggregation.*}
+     * <br>
+     * Groups are in order of appearance. Rows with missing values are also a group
+     * <br>
+     * 
+     * @param columnNames columns to group by
+     * @return the groups, call agg() or count() to get a DataFrame
+     */
+    public GroupBy groupBy(String... columnNames) {
+        if (columnNames.length == 0) {
+            throw new IllegalArgumentException("No column to group by, use agg() for all rows");
+        }
+        for (String name : columnNames) {
+            requireColumn(name);
+        }
+        return new GroupBy(columns, index.size(), Arrays.asList(columnNames));
+    }
+
+    /**
+     * Calculate values for all rows
+     * <br>
+     * Example: {@code df.agg(sum("price"), count())}
+     * <br>
+     * 
+     * @param aggregations calculations, each one becomes a column
+     * @return New DataFrame with a single row
+     */
+    public DataFrame agg(Aggregation... aggregations) {
+        return new GroupBy(columns, index.size(), List.of()).agg(aggregations);
+    }
+
+    /**
+     * Add the columns of another DataFrame to the rows that have a match in both
+     * <br>
+     * 
+     * @param other       second DataFrame
+     * @param columnNames columns to match, must exist in both
+     * @return New DataFrame, see {@link #join(DataFrame, JoinType, String...)}
+     */
+    public DataFrame join(DataFrame other, String... columnNames) {
+        return join(other, JoinType.INNER, columnNames);
+    }
+
+    /**
+     * Add the columns of another DataFrame
+     * <br>
+     * A row with several matches is repeated for each of them. Missing values never
+     * match. If both have another column with the same name, the one of the second
+     * DataFrame gets the suffix "_right"
+     * <br>
+     * 
+     * @param other       second DataFrame
+     * @param type        rows to keep
+     * @param columnNames columns to match, must exist in both. Use renameColumn first if
+     *                    they have different names
+     * @return New DataFrame with new row labels
+     * @throws IllegalArgumentException if a column does not exist, or has different types
+     *                                  that can't be compared
+     */
+    public DataFrame join(DataFrame other, JoinType type, String... columnNames) {
+        if (columnNames.length == 0) {
+            throw new IllegalArgumentException("No column to join on");
+        }
+        for (String name : columnNames) {
+            requireColumn(name);
+            other.requireColumn(name);
+        }
+        return new Joiner(columns, other.columns, Arrays.asList(columnNames)).join(type);
+    }
+
+    /**
+     * Rename a column, it keeps its position
+     * <br>
+     * 
+     * @param oldName current name
+     * @param newName new name
+     * @return New DataFrame with the renamed column
+     * @throws IllegalArgumentException if the column does not exist, or the new name is
+     *                                  taken
+     */
+    public DataFrame renameColumn(String oldName, String newName) {
+        requireColumn(oldName);
+        if (!oldName.equals(newName) && columns.containsKey(newName)) {
+            throw new IllegalArgumentException("There is already a column named '" + newName + "'");
+        }
+        Map<String, ColumnData> newColumns = new LinkedHashMap<>();
+        columns.forEach((name, data) -> newColumns.put(name.equals(oldName) ? newName : name, data));
+        return create(index, newColumns);
     }
 
     /**

@@ -5,6 +5,8 @@ import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Compares and checks single values.
@@ -127,6 +129,38 @@ final class Values {
             return new BigDecimal(number); // skipcq: JAVA-W0008
         }
         return new BigDecimal(value.toString());
+    }
+
+    /**
+     * Converts a value so that equal values are also equal as map keys: 1 and 1.0, or a
+     * date and the start of that day.
+     */
+    static Object toKey(Object value) {
+        if (value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof Double || value instanceof Float) {
+            double number = ((Number) value).doubleValue();
+            boolean isWhole = number == Math.rint(number) && Math.abs(number) <= ColumnData.MAX_EXACT_INTEGER;
+            return isWhole ? (Object) (long) number : (Object) number;
+        }
+        return value instanceof LocalDate ? toDateTime(value) : value;
+    }
+
+    /**
+     * Map key for the values of a row, null and NaN are the same key.
+     */
+    static Object toRowKey(List<ColumnData> columns, int row) {
+        if (columns.size() == 1) {
+            Object value = columns.get(0).get(row);
+            return isMissing(value) ? null : toKey(value);
+        }
+        List<Object> key = new ArrayList<>(columns.size());
+        for (ColumnData column : columns) {
+            Object value = column.get(row);
+            key.add(isMissing(value) ? null : toKey(value));
+        }
+        return key;
     }
 
     /**

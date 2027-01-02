@@ -20,7 +20,7 @@ Ideal for small projects, backend systems, or embedded environments like Android
 🔍 Row filtering and column selection  
 🔍 Column filtering by string operations (contains, equals, etc..)  
 📊 Aggregations (mean , average , etc.. )  
-📊 Grouping, and sorting (coming soon)  
+📊 Filtering, sorting, grouping and joining  
 🧩 No external dependencies (for now)
 
 ---
@@ -228,6 +228,22 @@ df.fillNulls("salary", 0);  // replace missing salaries
 
 Filters are checked against the column types first, so comparing a number column with text is an error instead of an empty result. Missing values match no comparison, not even a negated one, and are sorted last.
 
+### Group and join
+
+```java
+import static com.fahmatrix.Aggregation.*;
+
+df.groupBy("city").agg(mean("salary"), max("age"), count())
+        .sortBy("mean_salary", SortOrder.DESC);
+
+df.agg(sum("salary").as("total"));  // all rows together
+
+orders.join(customers.renameColumn("id", "customer_id"), "customer_id");  // matching rows
+orders.join(products, JoinType.LEFT, "product_id");                       // keeps all orders
+```
+
+Available calculations: `count`, `countDistinct`, `sum`, `mean`, `median`, `min`, `max` and `stdDev`. They ignore missing values. Rows without a value to group by form their own group, and missing values never match in a join.
+
 ### How files are read
 
 - CSV and JSON files must be UTF-8. The CSV delimiter is detected from the header
@@ -239,7 +255,7 @@ Filters are checked against the column types first, so comparing a number column
 
 ### Coming Soon:
 
-- GroupBy and pivot tables
+- Pivot tables
 - Nested JSON Data
 - Data import/export for HTML, Xml, Parquet and more ..
 - DSLInterpreter for SQL language lovers

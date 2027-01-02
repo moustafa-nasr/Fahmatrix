@@ -127,13 +127,14 @@ public class Series {
     }
 
     /**
-     * Returns count of non-null values
+     * Returns count of values that are not missing (null or NaN)
      * <br>
      * 
      * @return count
      */
     public long count() {
-        return (long) values.size() - values.nullCount();
+        return values.type() == ColumnType.DECIMAL ? values.numbers().count()
+                : (long) values.size() - values.nullCount();
     }
 
     /**

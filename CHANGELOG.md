@@ -9,6 +9,7 @@
 - All columns must have one value per row, `addColumn` and the constructor reject other lengths. Before, they failed later.
 - XLSX and ODS: cells with a date format are read as `LocalDate` or `LocalDateTime`, and dates are written as real dates.
 - `describe()` shows `-` instead of `0.0` for columns without numbers.
+- Statistics of a `Series` ignore `NaN`, like they ignore nulls.
 - Selecting by a repeated row label returns its first row, like `getByLabel`.
 - Reading and writing files now throws `UncheckedIOException` instead of printing the stack trace and continuing. A failed read keeps the data already in the DataFrame.
 - `getColumn` throws `IllegalArgumentException` naming the missing column instead of a `NullPointerException`.
@@ -34,6 +35,8 @@
 
 ### Added
 
+- `DataFrame.groupBy()` with `count`, `countDistinct`, `sum`, `mean`, `median`, `min`, `max` and `stdDev`, and `DataFrame.agg()` for all rows.
+- `DataFrame.join()`, inner and left, and `DataFrame.renameColumn()`.
 - `DataFrame.filter()` with conditions on numbers, text, booleans and dates, combined with `and`, `or` and `not`.
 - `DataFrame.sortBy()` for one or more columns, `dropNulls()` and `fillNulls()`.
 - Column types: `DataFrame.schema()`, `DataFrame.asType()`, `Series.type()` and `Series.nullCount()`. Numbers are stored in primitive arrays.

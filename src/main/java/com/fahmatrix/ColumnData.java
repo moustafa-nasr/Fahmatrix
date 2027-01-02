@@ -39,12 +39,12 @@ abstract class ColumnData {
     abstract boolean isNull(int position);
 
     /**
-     * Copies the values at the given positions.
+     * Copies the values at the given positions, negative ones become null.
      */
     abstract ColumnData select(int[] positions);
 
     /**
-     * The values that are numbers.
+     * The values that are numbers, without NaN.
      */
     abstract DoubleStream numbers();
 
@@ -63,6 +63,13 @@ abstract class ColumnData {
                 return ColumnData.this.size();
             }
         };
+    }
+
+    /**
+     * Checks that there are no values of another kind, nulls are allowed.
+     */
+    boolean hasOnlyNumbers() {
+        return asList().stream().allMatch(v -> v == null || v instanceof Number);
     }
 
     /**
@@ -186,11 +193,9 @@ abstract class ColumnData {
      */
     private static BitSet selectNulls(BitSet nulls, int[] positions) {
         BitSet selected = new BitSet();
-        if (!nulls.isEmpty()) {
-            for (int i = 0; i < positions.length; i++) {
-                if (nulls.get(positions[i])) {
-                    selected.set(i);
-                }
+        for (int i = 0; i < positions.length; i++) {
+            if (positions[i] < 0 || nulls.get(positions[i])) {
+                selected.set(i);
             }
         }
         return selected;
@@ -240,7 +245,9 @@ abstract class ColumnData {
         ColumnData select(int[] positions) {
             long[] selected = new long[positions.length];
             for (int i = 0; i < positions.length; i++) {
-                selected[i] = values[positions[i]];
+                if (positions[i] >= 0) {
+                    selected[i] = values[positions[i]];
+                }
             }
             return new Integers(selected, selectNulls(nulls, positions));
         }
@@ -307,7 +314,9 @@ abstract class ColumnData {
         ColumnData select(int[] positions) {
             double[] selected = new double[positions.length];
             for (int i = 0; i < positions.length; i++) {
-                selected[i] = values[positions[i]];
+                if (positions[i] >= 0) {
+                    selected[i] = values[positions[i]];
+                }
             }
             return new Decimals(selected, selectNulls(nulls, positions));
         }
@@ -315,7 +324,8 @@ abstract class ColumnData {
         @Override
         DoubleStream numbers() {
             IntStream positions = IntStream.range(0, values.length);
-            return (nulls.isEmpty() ? positions : positions.filter(i -> !nulls.get(i))).mapToDouble(i -> values[i]);
+            return (nulls.isEmpty() ? positions : positions.filter(i -> !nulls.get(i))).mapToDouble(i -> values[i])
+                    .filter(v -> !Double.isNaN(v));
         }
 
         @Override
@@ -357,7 +367,9 @@ abstract class ColumnData {
         ColumnData select(int[] positions) {
             Object[] selected = new Object[positions.length];
             for (int i = 0; i < positions.length; i++) {
-                selected[i] = values[positions[i]];
+                if (positions[i] >= 0) {
+                    selected[i] = values[positions[i]];
+                }
             }
             return new References(type, selected);
         }
@@ -369,7 +381,8 @@ abstract class ColumnData {
             }
             return Arrays.stream(values)
                     .filter(Number.class::isInstance)
-                    .mapToDouble(v -> ((Number) v).doubleValue());
+                    .mapToDouble(v -> ((Number) v).doubleValue())
+                    .filter(v -> !Double.isNaN(v));
         }
 
         @Override
