@@ -2,6 +2,7 @@ package com.fahmatrix.Helpers;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,6 +29,14 @@ class ExcelDatesTest {
         assertEquals(Format.DATE_TIME, ExcelDates.builtInFormat(22));
         assertEquals(Format.NUMBER, ExcelDates.builtInFormat(0));
         assertEquals(Format.NUMBER, ExcelDates.builtInFormat(20));
+    }
+
+    @Test
+    void longFormatsAreCheckedQuickly() {
+        for (String part : List.of("[", "[h", "\"", "\\", "_")) {
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> ExcelDates.customFormat("yy" + part.repeat(100_000)),
+                    part);
+        }
     }
 
     @Test

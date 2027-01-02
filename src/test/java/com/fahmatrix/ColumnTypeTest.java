@@ -4,6 +4,7 @@ import static com.fahmatrix.DataFrameTest.column;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -90,6 +91,7 @@ class ColumnTypeTest {
     void convertsText() {
         assertEquals(Arrays.asList(12L, 7L, null), converted(ColumnType.INTEGER, "12", " 007 ", " "));
         assertEquals(List.of(1.5, 2.0, -1000.0), converted(ColumnType.DECIMAL, "1.5", 2, "-1e3"));
+        assertEquals(List.of(5.0, 0.5, 7.0, 120.0), converted(ColumnType.DECIMAL, "5.", ".5", "+007", "1.2E+2"));
         assertEquals(List.of(true, false), converted(ColumnType.BOOLEAN, "TRUE", "false"));
         assertEquals(List.of(DAY), converted(ColumnType.DATE, "2024-01-31"));
         assertEquals(List.of(DAY.atTime(10, 15), DAY.atTime(10, 15), DAY.atStartOfDay()),
@@ -123,6 +125,13 @@ class ColumnTypeTest {
             assertThrows(IllegalArgumentException.class, () -> df.asType("a", (ColumnType) pair[0]),
                     () -> pair[1] + " to " + pair[0]);
         }
+    }
+
+    @Test
+    void longTextIsRejectedQuickly() {
+        DataFrame df = frame("1".repeat(100_000) + "x");
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThrows(IllegalArgumentException.class,
+                () -> df.asType("a", ColumnType.DECIMAL)));
     }
 
     @Test

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Excel stores dates as the number of days since an epoch, only the cell format
@@ -21,6 +22,11 @@ public final class ExcelDates {
         /** A date with a time. */
         DATE_TIME
     }
+
+    // Files can come from anyone, so these patterns must not backtrack on long texts
+    private static final Pattern NOT_SHOWN_AS_DATE = Pattern
+            .compile("\"[^\"]*\"|\\\\.|[_*].|\\[[^\\[\\]]*\\]"); // texts, spacing, colors and locales
+    private static final Pattern DURATION = Pattern.compile("\\[(?:h++|m++|s++)\\]", Pattern.CASE_INSENSITIVE);
 
     private static final LocalDate EPOCH_1900 = LocalDate.of(1899, 12, 30);
     private static final LocalDate EPOCH_1904 = LocalDate.of(1904, 1, 1);
@@ -57,9 +63,7 @@ public final class ExcelDates {
      * @return the kind of format
      */
     public static Format customFormat(String code) {
-        String letters = code
-                .replaceAll("\"[^\"]*\"|\\\\.|[_*].|\\[[^\\]]*\\]", "") // texts, spacing, colors and locales
-                .toLowerCase(Locale.ROOT);
+        String letters = NOT_SHOWN_AS_DATE.matcher(code).replaceAll("").toLowerCase(Locale.ROOT);
         int nextSection = letters.indexOf(';');
         if (nextSection >= 0) {
             letters = letters.substring(0, nextSection);
@@ -70,7 +74,7 @@ public final class ExcelDates {
         boolean hasTime = letters.contains("h") || letters.contains("s");
         // "m" stands for minutes next to hours or seconds
         boolean hasDate = letters.contains("y") || letters.contains("d") || (letters.contains("m") && !hasTime);
-        if (!hasDate || code.matches("(?i).*\\[(h+|m+|s+)\\].*")) {
+        if (!hasDate || DURATION.matcher(code).find()) {
             return Format.NUMBER; // times and durations
         }
         return hasTime ? Format.DATE_TIME : Format.DATE;
