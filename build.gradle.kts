@@ -1,22 +1,15 @@
 plugins {
     java
     `maven-publish`
-    id("org.sonarqube") version "6.2.0.5505"
 }
 
 group = "com.fahmatrix" // Replace with your group
 version = "0.2.0"
 
-sonar {
-  properties {
-    property("sonar.projectKey", "Fahmatrix-dev")
-    property("sonar.projectName", "Fahmatrix-dev")
-    property("sonar.host.url", "http://localhost:9000")
-    property("sonar.token", System.getenv("SONAR_TOKEN_FAHMATRIX_DEV"))
-    property("sonar.scm.disabled", "true")
-  }
+// ./gradlew sonar
+if (gradle.startParameter.taskNames.any { it.removePrefix(":") in listOf("sonar", "sonarqube") }) {
+    apply(from = "gradle/sonar.gradle")
 }
-
 
 java {
     withSourcesJar()  // ← Recommended
