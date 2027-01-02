@@ -11,7 +11,9 @@ import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.Element;
 import org.xml.sax.SAXException;
 
+import com.fahmatrix.Helpers.ExcelDates;
 import com.fahmatrix.Helpers.FileHelpers;
+import com.fahmatrix.Helpers.NumberParser;
 import com.fahmatrix.Helpers.TableBuilder;
 
 /**
@@ -25,6 +27,9 @@ public class SimpleXlsxImporter {
 
     private Map<String, List<Object>> columns = new LinkedHashMap<>();
     private List<String> index = new ArrayList<>();
+
+    private final List<ExcelDates.Format> cellFormats = new ArrayList<>(); // by style id
+    private boolean date1904;
 
     /**
      * Main Read Excel method
@@ -88,6 +93,8 @@ public class SimpleXlsxImporter {
                 }
             }
 
+            readDateFormats(zip);
+
             // Parse first sheet
             ZipEntry sheetEntry = zip.getEntry("xl/worksheets/sheet1.xml");
             if (sheetEntry == null) {
@@ -97,6 +104,68 @@ public class SimpleXlsxImporter {
                 return readSheet(FileHelpers.parseXml(stream).getDocumentElement(), sharedStrings);
             }
         }
+    }
+
+    /**
+     * Cells only refer to a style, find the ones that show dates
+     */
+    private void readDateFormats(ZipFile zip) throws IOException, ParserConfigurationException, SAXException {
+        cellFormats.clear();
+        ZipEntry stylesEntry = zip.getEntry("xl/styles.xml");
+        if (stylesEntry != null) {
+            try (InputStream stream = zip.getInputStream(stylesEntry)) {
+                Element styles = FileHelpers.parseXml(stream).getDocumentElement();
+                Map<Integer, ExcelDates.Format> custom = new HashMap<>();
+                for (Element formats : FileHelpers.childElements(styles, "numFmts")) {
+                    for (Element format : FileHelpers.childElements(formats, "numFmt")) {
+                        custom.put(Integer.valueOf(format.getAttribute("numFmtId")),
+                                ExcelDates.customFormat(format.getAttribute("formatCode")));
+                    }
+                }
+                for (Element cellStyles : FileHelpers.childElements(styles, "cellXfs")) {
+                    for (Element style : FileHelpers.childElements(cellStyles, "xf")) {
+                        String id = style.getAttribute("numFmtId");
+                        int formatId = id.isEmpty() ? 0 : Integer.parseInt(id);
+                        cellFormats.add(custom.getOrDefault(formatId, ExcelDates.builtInFormat(formatId)));
+                    }
+                }
+            }
+        }
+
+        date1904 = false;
+        ZipEntry workbookEntry = zip.getEntry("xl/workbook.xml");
+        if (workbookEntry != null) {
+            try (InputStream stream = zip.getInputStream(workbookEntry)) {
+                for (Element properties : FileHelpers.childElements(
+                        FileHelpers.parseXml(stream).getDocumentElement(), "workbookPr")) {
+                    String value = properties.getAttribute("date1904");
+                    date1904 = "1".equals(value) || "true".equals(value);
+                }
+            }
+        }
+    }
+
+    /**
+     * Converts a cell stored as a number, which can also be a date
+     */
+    private Object parseNumber(String value, String style) {
+        int styleId = style.isEmpty() ? 0 : Integer.parseInt(style);
+        ExcelDates.Format format = styleId < cellFormats.size() ? cellFormats.get(styleId) : ExcelDates.Format.NUMBER;
+        if (format != ExcelDates.Format.NUMBER) {
+            Object date = ExcelDates.fromSerial(Double.parseDouble(value), format, date1904);
+            if (!(date instanceof Double)) {
+                return date;
+            }
+        }
+        Object number = NumberParser.parse(value);
+        return number instanceof String ? (Object) Double.parseDouble(value) : number;
+    }
+
+    /**
+     * Converts a cell stored as ISO 8601 text
+     */
+    private static Object parseIsoDate(String value) {
+        return value.isEmpty() ? null : FileHelpers.parseIsoDate(value);
     }
 
     /**
@@ -183,7 +252,8 @@ public class SimpleXlsxImporter {
      * 
      * @param cell          excel cell as xml element
      * @param sharedStrings excel strings file configuration
-     * @return cell value as String, Double, Boolean or null
+     * @return cell value as String, Long, Double, Boolean, LocalDate, LocalDateTime or
+     *         null
      */
     private Object parseCellValue(Element cell, List<String> sharedStrings) {
         String type = cell.getAttribute("t");
@@ -204,10 +274,11 @@ public class SimpleXlsxImporter {
                 return "1".equals(value.trim()) || "true".equals(value.trim());
             case "str": // formula result
             case "e": // error, ex: #DIV/0!
-            case "d": // ISO 8601 date
                 return emptyToNull(value);
+            case "d":
+                return parseIsoDate(value.trim());
             default:
-                return value.isBlank() ? null : (Object) Double.parseDouble(value);
+                return value.isBlank() ? null : parseNumber(value.trim(), cell.getAttribute("s"));
         }
     }
 

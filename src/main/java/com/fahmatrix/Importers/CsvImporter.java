@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import com.fahmatrix.Helpers.NumberParser;
 import com.fahmatrix.Helpers.TableBuilder;
 
 /**
@@ -25,10 +26,6 @@ public class CsvImporter {
     private static final char[] DELIMITERS = { ',', '\t', ';', '|', '#', ':' };
     private static final int MAX_HEADER_LENGTH = 1 << 20;
 
-    // Only text that a number can represent without losing characters is converted
-    private static final Pattern INTEGER = Pattern.compile("0|-?[1-9][0-9]{0,18}");
-    private static final Pattern DECIMAL = Pattern
-            .compile("-?(?:(?:0|[1-9][0-9]*)\\.[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
     private static final Pattern LEADING_ZERO = Pattern.compile("0[0-9]+");
 
     private Map<String, List<Object>> columns = new LinkedHashMap<>();
@@ -110,7 +107,7 @@ public class CsvImporter {
         int position = 0;
         for (List<Object> values : columns.values()) {
             if (hasLeadingZeros[position++]) {
-                values.replaceAll(v -> v instanceof Integer || v instanceof Long ? v.toString() : v);
+                values.replaceAll(v -> v instanceof Long ? v.toString() : v);
             }
         }
     }
@@ -237,28 +234,10 @@ public class CsvImporter {
     }
 
     /**
-     * Parses a string value into an appropriate data type (Double, Integer, Long or
-     * String). Blank values become null.
+     * Parses a string value into an appropriate data type (Double, Long or String). Blank values become null.
      */
     private static Object parseValue(String value) {
-        if (value.isEmpty())
-            return null;
-
-        char first = value.charAt(0);
-        if (first != '-' && first != '.' && (first < '0' || first > '9'))
-            return value;
-
-        if (INTEGER.matcher(value).matches()) {
-            try {
-                long number = Long.parseLong(value);
-                if (number == (int) number)
-                    return (int) number;
-                return number;
-            } catch (NumberFormatException e) {
-                return value; // larger than a long
-            }
-        }
-        return DECIMAL.matcher(value).matches() ? (Object) Double.parseDouble(value) : value;
+        return value.isEmpty() ? null : NumberParser.parse(value);
     }
 
     /**

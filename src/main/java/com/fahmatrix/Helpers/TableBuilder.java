@@ -139,10 +139,6 @@ public class TableBuilder {
      * @return row numbers as strings, starting from "0"
      */
     public List<String> getIndex() {
-        List<String> index = new ArrayList<>(rowCount);
-        for (int i = 0; i < rowCount; i++) {
-            index.add(String.valueOf(i));
-        }
-        return index;
+        return RowIndex.range("", rowCount);
     }
 }

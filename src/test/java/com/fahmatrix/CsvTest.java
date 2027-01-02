@@ -31,29 +31,29 @@ class CsvTest {
     void quotedValuesWorkWhenHeaderIsNotQuoted() throws Exception {
         DataFrame df = read("name,age\n\"Smith, J\",30\n\"say \"\"hi\"\"\",31\n");
         assertEquals(List.of("Smith, J", "say \"hi\""), column(df, "name"));
-        assertEquals(List.of(30, 31), column(df, "age"));
+        assertEquals(List.of(30L, 31L), column(df, "age"));
     }
 
     @Test
     void quotedFieldsMaySpanLines() throws Exception {
         DataFrame df = read("a,b\r\n\"x\r\ny\",2\r\nz,3\r\n");
         assertEquals(List.of("x\r\ny", "z"), column(df, "a"));
-        assertEquals(List.of(2, 3), column(df, "b"));
+        assertEquals(List.of(2L, 3L), column(df, "b"));
     }
 
     @Test
     void emptyAndMissingTrailingCellsBecomeNull() throws Exception {
         DataFrame df = read("a,b,c\n1,,\n2,3\n4,5,6");
-        assertEquals(List.of(1, 2, 4), column(df, "a"));
-        assertEquals(Arrays.asList(null, 3, 5), column(df, "b"));
-        assertEquals(Arrays.asList(null, null, 6), column(df, "c"));
+        assertEquals(List.of(1L, 2L, 4L), column(df, "a"));
+        assertEquals(Arrays.asList(null, 3L, 5L), column(df, "b"));
+        assertEquals(Arrays.asList(null, null, 6L), column(df, "c"));
     }
 
     @Test
     void leadingZerosKeepTheWholeColumnAsText() throws Exception {
         DataFrame df = read("zip,n\n00123,0\n10001,-5\n");
         assertEquals(List.of("00123", "10001"), column(df, "zip"));
-        assertEquals(List.of(0, -5), column(df, "n"));
+        assertEquals(List.of(0L, -5L), column(df, "n"));
     }
 
     @Test
@@ -70,28 +70,28 @@ class CsvTest {
 
     @Test
     void detectsDelimitersOutsideQuotes() throws Exception {
-        assertEquals(List.of(20), column(read("first|second\n10|20\n"), "second"));
-        assertEquals(List.of(20), column(read("first\tsecond\n10\t20\n"), "second"));
-        assertEquals(List.of(20), column(read("\"a,b,c\";second\n10;20\n"), "second"));
+        assertEquals(List.of(20L), column(read("first|second\n10|20\n"), "second"));
+        assertEquals(List.of(20L), column(read("first\tsecond\n10\t20\n"), "second"));
+        assertEquals(List.of(20L), column(read("\"a,b,c\";second\n10;20\n"), "second"));
     }
 
     @Test
     void trimsUnquotedValuesOnlyAndAllowsSpaceBeforeQuotes() throws Exception {
         DataFrame df = read("a, b\n x , \" y,z \"\n5\" pipe,1\n");
         assertEquals(List.of("x", "5\" pipe"), column(df, "a"));
-        assertEquals(List.of(" y,z ", 1), column(df, "b"));
+        assertEquals(List.of(" y,z ", 1L), column(df, "b"));
     }
 
     @Test
     void duplicateAndBlankHeadersGetUniqueNames() throws Exception {
         DataFrame df = read("a,a,\n1,2,3\n");
         assertEquals(List.of("a", "a.1", "Column3"), df.getColumnNames());
-        assertEquals(List.of(2), column(df, "a.1"));
+        assertEquals(List.of(2L), column(df, "a.1"));
     }
 
     @Test
     void skipsByteOrderMarkAndBlankLines() throws Exception {
-        assertEquals(List.of(1, 2), column(read("\uFEFFa,b\n1,1\n\n2,2\n\n"), "a"));
+        assertEquals(List.of(1L, 2L), column(read("\uFEFFa,b\n1,1\n\n2,2\n\n"), "a"));
     }
 
     @Test
@@ -125,7 +125,7 @@ class CsvTest {
             df.writeCSV(file, ',', quotes);
             DataFrame back = new DataFrame().readCSV(file);
             assertEquals(text, column(back, "te,xt"));
-            assertEquals(Arrays.asList(1, 2.5, null, 4, 5, 6), column(back, "n"));
+            assertEquals(Arrays.asList(1.0, 2.5, null, 4.0, 5.0, 6.0), column(back, "n"));
         }
     }
 
@@ -135,7 +135,7 @@ class CsvTest {
         df.addColumn("a", Arrays.asList(1, null, 3));
         String file = dir.resolve("single.csv").toString();
         df.writeCSV(file);
-        assertEquals(Arrays.asList(1, null, 3), column(new DataFrame().readCSV(file), "a"));
+        assertEquals(Arrays.asList(1L, null, 3L), column(new DataFrame().readCSV(file), "a"));
     }
 
     @Test

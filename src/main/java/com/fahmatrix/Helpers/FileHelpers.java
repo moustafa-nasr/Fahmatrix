@@ -2,6 +2,9 @@ package com.fahmatrix.Helpers;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -113,5 +116,20 @@ public class FileHelpers {
     public static boolean isNonFinite(Object value) {
         return (value instanceof Double || value instanceof Float)
                 && !Double.isFinite(((Number) value).doubleValue());
+    }
+
+    /**
+     * Parse an ISO 8601 date
+     * <br>
+     * 
+     * @param value ex: "2024-01-31" or "2024-01-31T10:15:00"
+     * @return LocalDate or LocalDateTime, or the same text if it is not a valid date
+     */
+    public static Object parseIsoDate(String value) {
+        try {
+            return value.contains("T") ? (Object) LocalDateTime.parse(value) : LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            return value;
+        }
     }
 }

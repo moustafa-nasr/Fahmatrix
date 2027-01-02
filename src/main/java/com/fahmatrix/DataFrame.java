@@ -4,12 +4,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.MalformedInputException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import com.fahmatrix.Exporters.CsvExporter;
@@ -17,6 +20,7 @@ import com.fahmatrix.Exporters.JsonExporter;
 import com.fahmatrix.Exporters.OdsExporter;
 import com.fahmatrix.Exporters.XlsxExporter;
 import com.fahmatrix.Helpers.DataSelector;
+import com.fahmatrix.Helpers.RowIndex;
 import com.fahmatrix.Importers.CsvImporter;
 import com.fahmatrix.Importers.JsonImporter;
 import com.fahmatrix.Importers.SimpleOdsImporter;
@@ -39,8 +43,8 @@ import com.fahmatrix.Importers.SimpleXlsxImporter;
  */
 public class DataFrame {
 
-    private Map<String, List<Object>> columns;
-    private List<String> index;
+    private Map<String, ColumnData> columns;
+    private List<String> index; // never changed in place, so it can be shared
 
     /**
      * Constructor with empty indexes and columns
@@ -71,9 +75,38 @@ public class DataFrame {
      *                Array of cells data
      */
     public DataFrame(List<String> index, Map<String, List<Object>> columns) {
-        this.columns = new LinkedHashMap<>(); // keeps the column order
-        columns.forEach((name, data) -> this.columns.put(name, new ArrayList<>(data)));
         this.index = new ArrayList<>(index);
+        this.columns = toColumnData(columns);
+        this.columns.forEach(this::checkLength);
+    }
+
+    /**
+     * Creates a DataFrame that shares already checked data.
+     */
+    private static DataFrame create(List<String> index, Map<String, ColumnData> columns) {
+        DataFrame result = new DataFrame();
+        result.index = index;
+        result.columns = columns;
+        return result;
+    }
+
+    /**
+     * Detects the type of each column, keeps the column order.
+     */
+    private static Map<String, ColumnData> toColumnData(Map<String, List<Object>> columns) {
+        Map<String, ColumnData> result = new LinkedHashMap<>();
+        columns.forEach((name, data) -> result.put(name, ColumnData.of(data)));
+        return result;
+    }
+
+    /**
+     * All columns must have one value per row.
+     */
+    private void checkLength(String name, ColumnData data) {
+        if (data.size() != index.size()) {
+            throw new IllegalArgumentException("Column '" + name + "' has " + data.size()
+                    + " values but there are " + index.size() + " rows");
+        }
     }
 
     /**
@@ -81,16 +114,18 @@ public class DataFrame {
      * <br>
      * 
      * @param name index name
-     * @param data column data (Array of cells data)
+     * @param data column data (Array of cells data), its type is detected
+     * @throws IllegalArgumentException if the number of values is not the number of
+     *                                  rows
      */
     public void addColumn(String name, List<Object> data) {
-        columns.put(name, new ArrayList<>(data));
+        ColumnData values = ColumnData.of(data);
         // Automatically generate index if empty
-        if (index.isEmpty()) {
-            index.addAll(IntStream.range(0, data.size())
-                    .mapToObj(String::valueOf)
-                    .collect(Collectors.toList()));
+        if (index.isEmpty() && columns.isEmpty()) {
+            index = RowIndex.range("", values.size());
         }
+        checkLength(name, values);
+        columns.put(name, values);
     }
 
     /**
@@ -104,6 +139,39 @@ public class DataFrame {
     }
 
     /**
+     * Describe the columns: name, type and number of missing values
+     * <br>
+     * 
+     * @return the schema, use toString() to print it
+     */
+    public Schema schema() {
+        List<Schema.Column> described = new ArrayList<>();
+        columns.forEach((name, data) -> described.add(new Schema.Column(name, data.type(), data.nullCount())));
+        return new Schema(index.size(), described);
+    }
+
+    /**
+     * Convert a column to another type
+     * <br>
+     * Text is trimmed, and blank text becomes null. Dates must be in ISO 8601 format
+     * like 2024-01-31 or 2024-01-31T10:15
+     * <br>
+     * 
+     * @param name       column name
+     * @param type       type to convert to
+     * @param nullValues texts that stand for a missing value, ex: "n/a", "-"
+     * @return New DataFrame with the converted column
+     * @throws IllegalArgumentException if some values don't fit the type without losing
+     *                                  information, the message lists them
+     */
+    public DataFrame asType(String name, ColumnType type, String... nullValues) {
+        ColumnData converted = ColumnConverter.convert(name, requireColumn(name), type, Set.of(nullValues));
+        Map<String, ColumnData> newColumns = new LinkedHashMap<>(columns);
+        newColumns.put(name, converted);
+        return create(index, newColumns);
+    }
+
+    /**
      * return a new Series Object with data of only one column
      * <br>
      * 
@@ -111,15 +179,15 @@ public class DataFrame {
      * @return Series data with index
      */
     public Series getColumn(String name) {
-        return new Series(requireColumn(name), new ArrayList<>(index));
+        return new Series(requireColumn(name), index);
     }
 
     /**
      * Returns the values of a column, or throws an exception listing the available
      * columns if it does not exist.
      */
-    private List<Object> requireColumn(String name) {
-        List<Object> column = columns.get(name);
+    private ColumnData requireColumn(String name) {
+        ColumnData column = columns.get(name);
         if (column == null) {
             throw new IllegalArgumentException(
                     "Column '" + name + "' does not exist, available columns: " + columns.keySet());
@@ -152,6 +220,29 @@ public class DataFrame {
     }
 
     /**
+     * Copies the rows at the given positions, with their labels.
+     */
+    private DataFrame selectRows(int[] positions) {
+        Map<String, ColumnData> newColumns = new LinkedHashMap<>();
+        columns.forEach((name, data) -> newColumns.put(name, data.select(positions)));
+        return create(selectLabels(positions), newColumns);
+    }
+
+    /**
+     * Labels of the rows at the given positions.
+     */
+    private List<String> selectLabels(int[] positions) {
+        if (index instanceof RowIndex numbered) {
+            return numbered.select(positions);
+        }
+        List<String> labels = new ArrayList<>(positions.length);
+        for (int position : positions) {
+            labels.add(index.get(position));
+        }
+        return labels;
+    }
+
+    /**
      * Return the first 5 rows as DataFrame Object
      * <br>
      * 
@@ -169,21 +260,7 @@ public class DataFrame {
      * @return rows
      */
     public DataFrame head(int n) {
-        DataFrame subset = new DataFrame();
-        int rows = Math.min(n, index.size());
-
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            List<Object> data = entry.getValue();
-            List<Object> subsetData = new ArrayList<>();
-
-            for (int i = 0; i < Math.min(rows, data.size()); i++) {
-                subsetData.add(data.get(i));
-            }
-
-            subset.addColumn(entry.getKey(), subsetData);
-        }
-
-        return subset;
+        return selectRows(IntStream.range(0, Math.max(0, Math.min(n, index.size()))).toArray());
     }
 
     /**
@@ -204,17 +281,8 @@ public class DataFrame {
      * @return rows
      */
     public DataFrame tail(int n) {
-        DataFrame subset = new DataFrame();
-        int rows = Math.min(n, index.size());
-
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            List<Object> data = entry.getValue();
-            int start = Math.max(data.size() - rows, 0);
-            List<Object> subsetData = new ArrayList<>(data.subList(start, data.size()));
-            subset.addColumn(entry.getKey(), subsetData);
-        }
-
-        return subset;
+        int rows = Math.max(0, Math.min(n, index.size()));
+        return selectRows(IntStream.range(index.size() - rows, index.size()).toArray());
     }
 
     /**
@@ -232,16 +300,16 @@ public class DataFrame {
         List<String> newIndex = new ArrayList<>(columns.keySet());
 
         // Determine number of rows in original (use first column's size)
-        int numRows = columns.values().iterator().next().size();
+        int numRows = index.size();
 
         // Create transposed columns (original rows become columns)
         for (int i = 0; i < numRows; i++) {
-            String colName = index.size() > i ? index.get(i) : String.valueOf(i);
+            String colName = index.get(i);
             List<Object> newColumn = new ArrayList<>();
 
             // Add all values from this original row
             for (List<Object> originalColumn : columns.values()) {
-                newColumn.add(originalColumn.size() > i ? originalColumn.get(i) : "null");
+                newColumn.add(originalColumn.get(i));
             }
 
             transposed.addColumn(colName, newColumn);
@@ -295,48 +363,29 @@ public class DataFrame {
      * @return New Dataframe with only the selected data
      */
     public DataFrame getByLabels(String[] rowLabels, String[] colLabels) {
-        List<String> newIndex = new ArrayList<>();
-        Map<String, List<Object>> newColumns = new LinkedHashMap<>();
-
-        // Filter rows
-        List<Integer> rowIndices = new ArrayList<>();
-        if (rowLabels.length == 0) {
-            for (int i = 0; i < index.size(); i++) {
-                rowIndices.add(i);
-            }
-        } else {
-            Map<String, Integer> indexMap = new HashMap<>();
-            for (int i = 0; i < index.size(); i++) {
-                indexMap.put(index.get(i), i);
-            }
-            for (String label : rowLabels) {
-                Integer idx = indexMap.get(label);
-                if (idx != null) {
-                    rowIndices.add(idx);
-                }
+        Map<String, ColumnData> newColumns = new LinkedHashMap<>();
+        for (String label : colLabels) {
+            ColumnData data = columns.get(label);
+            if (data != null) {
+                newColumns.put(label, data);
             }
         }
+        DataFrame selected = create(index, newColumns);
+        return rowLabels.length == 0 ? selected : selected.selectRows(findRows(rowLabels));
+    }
 
-        // Filter columns
-        for (String col : colLabels) {
-            if (columns.containsKey(col)) {
-                List<Object> newColumn = new ArrayList<>();
-                List<Object> currentColumn = columns.get(col);
-                for (int rowIdx : rowIndices) {
-                    // if(currentColumn.indexOf(rowIdx) != -1) check if the column has that element
-                    newColumn.add(currentColumn.get(rowIdx));
-                }
-                newColumns.put(col, newColumn);
-            }
-
+    /**
+     * Positions of the rows with the given labels, unknown labels are skipped.
+     */
+    private int[] findRows(String[] labels) {
+        if (labels.length == 1 || (index instanceof RowIndex numbered && numbered.isRange())) {
+            return Arrays.stream(labels).mapToInt(index::indexOf).filter(row -> row >= 0).toArray();
         }
-
-        // Create new index
-        for (int rowIdx : rowIndices) {
-            newIndex.add(index.get(rowIdx));
+        Map<String, Integer> positions = new HashMap<>();
+        for (int i = 0; i < index.size(); i++) {
+            positions.putIfAbsent(index.get(i), i);
         }
-
-        return new DataFrame(newIndex, newColumns);
+        return Arrays.stream(labels).filter(positions::containsKey).mapToInt(positions::get).toArray();
     }
 
     /**
@@ -374,37 +423,18 @@ public class DataFrame {
      * @return New Dataframe with only the selected data
      */
     public DataFrame getByPositions(int[] rowIndices, int[] colIndices) {
-        List<String> newIndex = new ArrayList<>();
-        Map<String, List<Object>> newColumns = new LinkedHashMap<>();
-
         // Get column names in order
-        List<String> columnNames = new ArrayList<>(columns.keySet());
-
-        if (rowIndices.length == 0) {
-            rowIndices = IntStream.range(0, index.size()).toArray();
-        }
-        // Filter rows
-        for (int rowIdx : rowIndices) {
-            if (rowIdx >= 0 && rowIdx < index.size()) {
-                newIndex.add(index.get(rowIdx));
-            }
-        }
-
-        // Filter columns
+        List<String> columnNames = getColumnNames();
+        Map<String, ColumnData> newColumns = new LinkedHashMap<>();
         for (int colIdx : colIndices) {
             if (colIdx >= 0 && colIdx < columnNames.size()) {
                 String colName = columnNames.get(colIdx);
-                List<Object> newColumn = new ArrayList<>();
-                for (int rowIdx : rowIndices) {
-                    if (rowIdx >= 0 && rowIdx < index.size()) {
-                        newColumn.add(columns.get(colName).get(rowIdx));
-                    }
-                }
-                newColumns.put(colName, newColumn);
+                newColumns.put(colName, columns.get(colName));
             }
         }
-
-        return new DataFrame(newIndex, newColumns);
+        DataFrame selected = create(index, newColumns);
+        return rowIndices.length == 0 ? selected
+                : selected.selectRows(Arrays.stream(rowIndices).filter(i -> i >= 0 && i < index.size()).toArray());
     }
 
     /**
@@ -464,23 +494,10 @@ public class DataFrame {
      * keeping the column order and the row labels.
      */
     private DataFrame filterRows(String columnName, Predicate<Object> predicate) {
-        List<Object> columnData = requireColumn(columnName);
-        int[] matches = IntStream.range(0, columnData.size())
+        ColumnData columnData = requireColumn(columnName);
+        return selectRows(IntStream.range(0, columnData.size())
                 .filter(i -> predicate.test(columnData.get(i)))
-                .toArray();
-
-        DataFrame result = new DataFrame();
-        for (Map.Entry<String, List<Object>> column : columns.entrySet()) {
-            List<Object> values = new ArrayList<>(matches.length);
-            for (int row : matches) {
-                values.add(column.getValue().get(row));
-            }
-            result.columns.put(column.getKey(), values);
-        }
-        for (int row : matches) {
-            result.index.add(index.get(row));
-        }
-        return result;
+                .toArray());
     }
 
     /**
@@ -596,106 +613,40 @@ public class DataFrame {
         }
 
         System.out.println("DataFrame Description:");
-        System.out.print("|\t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + entry.getKey() + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
+        System.out.println("|\t| " + String.join("\t| ", columns.keySet()) + "\t");
+        String separator = "+-------".repeat(columns.size() + 1);
+        System.out.println(separator);
 
-        System.out.print("| Count\t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).count() + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
+        printStatistic("Count", separator, series -> OptionalDouble.of(series.count()));
+        printStatistic("Min ", separator, Series::min);
+        printStatistic("Max ", separator, Series::max);
+        printStatistic("Sum ", separator, Series::sum);
+        printStatistic("Mean ", separator, Series::mean);
+        printStatistic("Stdev", separator, Series::stdDev);
+        printStatistic("25%", separator, Series::quantile25);
+        printStatistic("50%", separator, Series::median);
+        printStatistic("75%", separator, Series::quantile75);
+    }
 
-        System.out.print("| Min \t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).min().orElse(0.0) + "\t");
+    /**
+     * Prints one line of describe(), with "-" for columns without numbers.
+     */
+    private void printStatistic(String label, String separator, Function<Series, OptionalDouble> statistic) {
+        StringBuilder line = new StringBuilder("| ").append(label).append('\t');
+        for (String name : columns.keySet()) {
+            OptionalDouble result = statistic.apply(getColumn(name));
+            line.append("| ");
+            if (result.isEmpty()) {
+                line.append('-');
+            } else if ("Count".equals(label)) {
+                line.append((long) result.getAsDouble());
+            } else {
+                line.append(result.getAsDouble());
+            }
+            line.append('\t');
         }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| Max \t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).max().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| Sum \t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).sum().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| Mean \t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).mean().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| Stdev\t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).stdDev().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| 25%\t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).quantile25().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| 50%\t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).median().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
-        System.out.print("| 75%\t");
-        for (Map.Entry<String, List<Object>> entry : columns.entrySet()) {
-            System.out.print("| " + getColumn(entry.getKey()).quantile75().orElse(0.0) + "\t");
-        }
-        System.out.println();
-        for (int i = 0; i <= columns.size(); i++) {
-            System.out.print("+-------");
-        }
-        System.out.println();
-
+        System.out.println(line);
+        System.out.println(separator);
     }
 
     /**
@@ -716,7 +667,7 @@ public class DataFrame {
         try {
             CsvImporter csvObject = new CsvImporter();
             csvObject.readCSV(filePath);
-            columns = csvObject.getColumns();
+            columns = toColumnData(csvObject.getColumns());
             index = csvObject.getIndex();
         } catch (Exception e) {
             throw ioError("read", filePath, e);
@@ -748,7 +699,7 @@ public class DataFrame {
     public void writeCSV(String filePath, char delimiter, boolean hasQuotes) {
         try {
             CsvExporter csvExporter = new CsvExporter(filePath, delimiter, hasQuotes);
-            csvExporter.saveCSV(columns);
+            csvExporter.saveCSV(new LinkedHashMap<>(columns));
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
@@ -771,7 +722,7 @@ public class DataFrame {
         try {
             SimpleXlsxImporter xlsxObject = new SimpleXlsxImporter();
             xlsxObject.readExcel(filePath);
-            columns = xlsxObject.getColumns();
+            columns = toColumnData(xlsxObject.getColumns());
             index = xlsxObject.getIndex();
         } catch (Exception e) {
             throw ioError("read", filePath, e);
@@ -790,7 +741,7 @@ public class DataFrame {
     public void writeXlsx(String filePath) {
         try {
             XlsxExporter xlsxExporter = new XlsxExporter(filePath);
-            xlsxExporter.saveXLSX(columns);
+            xlsxExporter.saveXLSX(new LinkedHashMap<>(columns));
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
@@ -813,7 +764,7 @@ public class DataFrame {
         try {
             SimpleOdsImporter odsObject = new SimpleOdsImporter();
             odsObject.readOds(filePath);
-            columns = odsObject.getColumns();
+            columns = toColumnData(odsObject.getColumns());
             index = odsObject.getIndex();
         } catch (Exception e) {
             throw ioError("read", filePath, e);
@@ -832,7 +783,7 @@ public class DataFrame {
     public void writeOds(String filePath) {
         try {
             OdsExporter odsExporter = new OdsExporter(filePath);
-            odsExporter.saveODS(columns);
+            odsExporter.saveODS(new LinkedHashMap<>(columns));
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
@@ -864,7 +815,7 @@ public class DataFrame {
         try {
             JsonImporter jsonObject = new JsonImporter();
             jsonObject.readJSON(filePath);
-            columns = jsonObject.getColumns();
+            columns = toColumnData(jsonObject.getColumns());
             index = jsonObject.getIndex();
         } catch (Exception e) {
             throw ioError("read", filePath, e);
@@ -882,7 +833,7 @@ public class DataFrame {
     public void writeJson(String filePath) {
         try {
             JsonExporter jsonExporter = new JsonExporter(filePath);
-            jsonExporter.saveJSON(columns);
+            jsonExporter.saveJSON(new LinkedHashMap<>(columns));
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }

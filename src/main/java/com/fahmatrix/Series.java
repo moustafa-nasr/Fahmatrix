@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Consumer;
@@ -23,8 +22,8 @@ import java.util.stream.DoubleStream;
  */
 public class Series {
 
-    private List<Object> values;
-    private List<String> index;
+    private final ColumnData values;
+    private final List<String> index;
 
     /**
      * Constructor
@@ -37,8 +36,36 @@ public class Series {
         if (values.size() != index.size()) {
             throw new IllegalArgumentException("Values and index must be same length");
         }
-        this.values = new ArrayList<>(values);
+        this.values = ColumnData.of(values);
         this.index = new ArrayList<>(index);
+    }
+
+    /**
+     * Shares the data of a DataFrame without copying it.
+     */
+    Series(ColumnData values, List<String> index) {
+        this.values = values;
+        this.index = index;
+    }
+
+    /**
+     * Type of the values
+     * <br>
+     * 
+     * @return column type
+     */
+    public ColumnType type() {
+        return values.type();
+    }
+
+    /**
+     * Number of missing values
+     * <br>
+     * 
+     * @return number of nulls
+     */
+    public int nullCount() {
+        return values.nullCount();
     }
 
     /**
@@ -106,9 +133,7 @@ public class Series {
      * @return count
      */
     public long count() {
-        return values.parallelStream()
-                .filter(Objects::nonNull)
-                .count();
+        return (long) values.size() - values.nullCount();
     }
 
     /**
@@ -118,10 +143,7 @@ public class Series {
      * @return minimum value
      */
     public OptionalDouble min() {
-        return values.parallelStream()
-                .filter(Number.class::isInstance)
-                .mapToDouble(v -> ((Number) v).doubleValue())
-                .min();
+        return numericValues().parallel().min();
     }
 
     //
@@ -132,10 +154,7 @@ public class Series {
      * @return maximum value
      */
     public OptionalDouble max() {
-        return values.parallelStream()
-                .filter(Number.class::isInstance)
-                .mapToDouble(v -> ((Number) v).doubleValue())
-                .max();
+        return numericValues().parallel().max();
     }
 
     /**
@@ -322,9 +341,7 @@ public class Series {
      * @return number values as stream
      */
     private DoubleStream numericValues() {
-        return values.parallelStream()
-                .filter(Number.class::isInstance)
-                .mapToDouble(v -> ((Number) v).doubleValue());
+        return values.numbers();
     }
 
     // Add more arithmetic operations, filtering, etc.

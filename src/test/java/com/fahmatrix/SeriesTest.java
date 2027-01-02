@@ -38,8 +38,8 @@ class SeriesTest {
 
     @Test
     void looksUpByPositionAndLabel() {
-        assertEquals(3L, series.get(3));
-        assertEquals(3L, series.get("d"));
+        assertEquals(3.0, series.get(3)); // whole numbers fit a decimal column
+        assertEquals(3.0, series.get("d"));
         assertNull(series.get("missing"));
     }
 }

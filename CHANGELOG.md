@@ -4,9 +4,15 @@
 
 ### Changed (may affect existing code)
 
+- Whole numbers are always `Long`, also when added as `Integer` or read from CSV, XLSX and ODS files. Columns with whole numbers and decimals are all `Double`.
+- `head()` and `tail()` keep the original row labels.
+- All columns must have one value per row, `addColumn` and the constructor reject other lengths. Before, they failed later.
+- XLSX and ODS: cells with a date format are read as `LocalDate` or `LocalDateTime`, and dates are written as real dates.
+- `describe()` shows `-` instead of `0.0` for columns without numbers.
+- Selecting by a repeated row label returns its first row, like `getByLabel`.
 - Reading and writing files now throws `UncheckedIOException` instead of printing the stack trace and continuing. A failed read keeps the data already in the DataFrame.
 - `getColumn` throws `IllegalArgumentException` naming the missing column instead of a `NullPointerException`.
-- CSV: columns with leading zeros stay text, integers too large for `Integer` become `Long`, and values such as `+5` or `1.5f` stay text.
+- CSV: columns with leading zeros stay text and values such as `+5` or `1.5f` stay text.
 - CSV: rows with more values than the header are rejected with their line number, instead of dropping the extra values. Blank lines are skipped.
 - CSV: `null` is written as an empty cell instead of the text `null`.
 - CSV and JSON files are always read and written as UTF-8.
@@ -28,5 +34,6 @@
 
 ### Added
 
+- Column types: `DataFrame.schema()`, `DataFrame.asType()`, `Series.type()` and `Series.nullCount()`. Numbers are stored in primitive arrays.
 - `DataFrame.getColumnNames()` and `Series.size()`.
 - Unit tests and continuous integration on Java 17 and 21.

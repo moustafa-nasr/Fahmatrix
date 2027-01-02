@@ -8,6 +8,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -68,6 +70,11 @@ class SpreadsheetTest {
         df.addColumn("name", Arrays.asList(1.0, 2.5, null, 4.0));
         df.addColumn("age", Arrays.asList(null, true, "x", false));
         df.addColumn("city", Arrays.asList("a", "b", "c", "d"));
+        df.addColumn("count", Arrays.asList(1, 2, null, -4));
+        df.addColumn("day", Arrays.asList(LocalDate.of(2024, 2, 29), null, LocalDate.of(1900, 3, 1),
+                LocalDate.of(9999, 12, 31)));
+        df.addColumn("at", Arrays.asList(LocalDateTime.of(2024, 1, 31, 10, 15, 30), null,
+                LocalDateTime.of(2024, 1, 31, 0, 0), LocalDateTime.of(1999, 12, 31, 23, 59, 59)));
         return df;
     }
 
@@ -78,6 +85,9 @@ class SpreadsheetTest {
         assertEquals(sample().getColumnNames(), back.getColumnNames());
         for (String name : back.getColumnNames()) {
             assertEquals(column(sample(), name), column(back, name), name);
+        }
+        for (String name : List.of("name", "count", "day", "at")) {
+            assertEquals(sample().schema().column(name), back.schema().column(name));
         }
     }
 
@@ -103,9 +113,18 @@ class SpreadsheetTest {
                 + "<row r=\"4\"><c r=\"A4\"><v>4</v></c><c r=\"C4\"><v>9</v></c></row>"
                 + "<row r=\"5\"/>");
         assertEquals(List.of("a", "b", "Column3"), df.getColumnNames());
-        assertEquals(Arrays.asList(null, null, 4.0), column(df, "a"));
-        assertEquals(Arrays.asList(2.0, null, null), column(df, "b"));
-        assertEquals(Arrays.asList(null, null, 9.0), column(df, "Column3"));
+        assertEquals(Arrays.asList(null, null, 4L), column(df, "a"));
+        assertEquals(Arrays.asList(2L, null, null), column(df, "b"));
+        assertEquals(Arrays.asList(null, null, 9L), column(df, "Column3"));
+    }
+
+    @Test
+    void xlsxDatesOutsideTheExcelRangeAreWrittenAsText() {
+        DataFrame df = new DataFrame();
+        df.addColumn("day", Arrays.asList(LocalDate.of(1800, 1, 1), LocalDate.of(1900, 2, 28)));
+        String file = dir.resolve("old.xlsx").toString();
+        df.writeXlsx(file);
+        assertEquals(List.of("1800-01-01", "1900-02-28"), column(new DataFrame().readXlsx(file), "day"));
     }
 
     @Test

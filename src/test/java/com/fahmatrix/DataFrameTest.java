@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,49 @@ class DataFrameTest {
     }
 
     @Test
+    void headAndTailKeepRowLabels() {
+        assertEquals("name9", sample().tail(2).getByLabel("9", "name"));
+        assertEquals("name8", sample().tail(2).getByPosition(0, 1));
+        assertEquals("name1", sample().tail(9).head(3).getByLabel("1", "name"));
+        assertEquals(0, sample().head(-1).getColumn("name").size());
+        assertEquals(10, sample().tail(99).getColumn("name").size());
+
+        DataFrame custom = new DataFrame(List.of("x", "y", "z"));
+        custom.addColumn("a", Arrays.asList(1, 2, 3));
+        assertEquals(3L, custom.tail(1).getByLabel("z", "a"));
+    }
+
+    @Test
+    void rowsAreFoundByLabelAfterFiltering() {
+        DataFrame filtered = sample().filterRegex("name", "name[357]");
+        assertEquals(List.of("name7", "name3"), column(filtered.getRowsByLabel("7", "missing", "3", "4"), "name"));
+        assertEquals("name5", filtered.getByLabel("5", "name"));
+        assertThrows(IllegalArgumentException.class, () -> filtered.getByLabel("0", "name"));
+        assertThrows(IllegalArgumentException.class, () -> sample().getByLabel("01", "name"));
+    }
+
+    @Test
+    void columnsMustHaveOneValuePerRow() {
+        DataFrame df = sample();
+        Exception e = assertThrows(IllegalArgumentException.class, () -> df.addColumn("short", Arrays.asList(1, 2)));
+        assertTrue(e.getMessage().contains("short"), e.getMessage());
+        assertEquals(NAMES, df.getColumnNames());
+        assertThrows(IllegalArgumentException.class,
+                () -> new DataFrame(List.of("x"), Map.of("a", Arrays.asList(1, 2))));
+    }
+
+    @Test
+    void transposeSwapsRowsAndColumns() {
+        DataFrame df = new DataFrame(List.of("x", "y"));
+        df.addColumn("a", Arrays.asList(1, 2));
+        df.addColumn("b", Arrays.asList("t", null));
+        DataFrame transposed = df.transpose();
+        assertEquals(List.of("x", "y"), transposed.getColumnNames());
+        assertEquals("t", transposed.getByLabel("b", "x"));
+        assertEquals(2L, transposed.getByLabel("a", "y"));
+    }
+
+    @Test
     void selectingColumnsByPositionKeepsAllRows() {
         DataFrame df = sample().getColumnsByPosition(1);
         assertEquals(10, df.getColumn("name").count());
@@ -90,7 +134,7 @@ class DataFrameTest {
     void columnSelectionHandlesDuplicateRowLabels() {
         DataFrame df = new DataFrame(List.of("x", "x"));
         df.addColumn("a", Arrays.asList(1, 2));
-        assertEquals(List.of(1, 2), column(df.getColumnsByLabel("a"), "a"));
+        assertEquals(List.of(1L, 2L), column(df.getColumnsByLabel("a"), "a"));
     }
 
     @Test

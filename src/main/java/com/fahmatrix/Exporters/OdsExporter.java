@@ -2,6 +2,9 @@ package com.fahmatrix.Exporters;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -324,6 +327,13 @@ public class OdsExporter {
                     } else if (cellValue instanceof Boolean) {
                         cell.setAttribute("office:value-type", "boolean");
                         cell.setAttribute("office:boolean-value", cellValue.toString());
+                    } else if (cellValue instanceof LocalDate) {
+                        cell.setAttribute("office:value-type", "date");
+                        cell.setAttribute("office:date-value", cellValue.toString());
+                    } else if (cellValue instanceof LocalDateTime) {
+                        cell.setAttribute("office:value-type", "date");
+                        cell.setAttribute("office:date-value",
+                                DateTimeFormatter.ISO_LOCAL_DATE_TIME.format((LocalDateTime) cellValue));
                     } else {
                         cell.setAttribute("office:value-type", "string");
                     }

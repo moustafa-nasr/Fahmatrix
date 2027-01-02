@@ -14,6 +14,7 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 import com.fahmatrix.Helpers.FileHelpers;
+import com.fahmatrix.Helpers.NumberParser;
 import com.fahmatrix.Helpers.TableBuilder;
 
 /**
@@ -209,6 +210,14 @@ public class SimpleOdsImporter {
     }
 
     /**
+     * Converts a number to Long or Double
+     */
+    private static Object parseNumber(String value) {
+        Object number = NumberParser.parse(value.trim());
+        return number instanceof String ? (Object) Double.parseDouble(value) : number;
+    }
+
+    /**
      * Helper method to parse cell value with type detection
      * <br>
      * 
@@ -229,13 +238,13 @@ public class SimpleOdsImporter {
                 String floatValue = cell.getAttribute("office:value");
                 if (!floatValue.isEmpty()) {
                     try {
-                        return Double.parseDouble(floatValue);
+                        return parseNumber(floatValue);
                     } catch (NumberFormatException e) {
                         // Fall back to text content
                     }
                 }
                 try {
-                    return Double.parseDouble(textContent);
+                    return parseNumber(textContent);
                 } catch (NumberFormatException e) {
                     return textContent;
                 }
@@ -244,7 +253,7 @@ public class SimpleOdsImporter {
                 String currencyValue = cell.getAttribute("office:value");
                 if (!currencyValue.isEmpty()) {
                     try {
-                        return Double.parseDouble(currencyValue);
+                        return parseNumber(currencyValue);
                     } catch (NumberFormatException e) {
                         // Fall back to text content
                     }
@@ -265,7 +274,7 @@ public class SimpleOdsImporter {
             case "date":
                 String dateValue = cell.getAttribute("office:date-value");
                 if (!dateValue.isEmpty()) {
-                    return dateValue; // Return as string for now, can be enhanced to parse as Date
+                    return FileHelpers.parseIsoDate(dateValue);
                 }
                 return textContent;
 
