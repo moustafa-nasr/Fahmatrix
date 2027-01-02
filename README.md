@@ -195,6 +195,21 @@ You can find compiled Java Docs [over here](https://moustafa-nasr.github.io/Fahm
 - Aggregations (count, min, max, sum, mean ,median, standard deviation, 25%, 50%, 75%, custom percentage)
 - Filter data by String operations (contains,  equal, equal ignore case, start with , end with, regex , not empty, custom String Predicate)
 
+### Column types
+
+Each column has a type: `INTEGER` (`Long`), `DECIMAL` (`Double`), `BOOLEAN`, `DATE` (`LocalDate`), `DATE_TIME` (`LocalDateTime`), `TEXT` or `MIXED`. Numbers are stored in primitive arrays to save memory.
+
+```java
+System.out.println(df.schema());
+// 3 rows
+// name: TEXT
+// price: MIXED, 1 null
+
+// Values are never converted silently. Name the texts that mean "missing",
+// any other value that is not a number is reported with its row
+DataFrame clean = df.asType("price", ColumnType.DECIMAL, "n/a", "-");
+```
+
 ### How files are read
 
 - CSV and JSON files must be UTF-8. The CSV delimiter is detected from the header
@@ -202,7 +217,7 @@ You can find compiled Java Docs [over here](https://moustafa-nasr.github.io/Fahm
 - CSV columns with leading zeros (`00123`) stay text, so codes and phone numbers are not changed
 - Empty cells and missing JSON keys become `null`
 - Nested JSON values are kept as JSON text
-- Only the first sheet of a spreadsheet is read. Excel dates are read as their serial number
+- Only the first sheet of a spreadsheet is read. Excel cells with a date format are read as dates, times without a date stay numbers
 
 ### Coming Soon:
 
@@ -211,7 +226,6 @@ You can find compiled Java Docs [over here](https://moustafa-nasr.github.io/Fahm
 - GroupBy and pivot tables
 - Nested JSON Data
 - Data import/export for HTML, Xml, Parquet and more ..
-- Type inference and conversion
 - DSLInterpreter for SQL language lovers
 
 ---

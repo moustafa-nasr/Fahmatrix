@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import com.fahmatrix.Helpers.RowIndex;
+
 /**
  * Reads a JSON array of objects, one object per row.
  * <br>
@@ -30,6 +32,7 @@ public class JsonImporter {
     private BufferedReader reader;
     private int next;
     private long line;
+    private int rowCount;
 
     /**
      * Reads JSON data from a UTF-8 text file.
@@ -42,6 +45,7 @@ public class JsonImporter {
     public void readJSON(String filePath) throws IOException {
         columns = new LinkedHashMap<>();
         index = new ArrayList<>();
+        rowCount = 0;
 
         try (BufferedReader input = Files.newBufferedReader(Paths.get(filePath), StandardCharsets.UTF_8)) {
             reader = input;
@@ -74,8 +78,9 @@ public class JsonImporter {
         }
 
         for (List<Object> values : columns.values()) {
-            padWithNulls(values, index.size());
+            padWithNulls(values, rowCount);
         }
+        index = RowIndex.range("row_", rowCount);
     }
 
     /**
@@ -84,10 +89,10 @@ public class JsonImporter {
     private void addRow(Map<String, Object> row) {
         for (Map.Entry<String, Object> entry : row.entrySet()) {
             List<Object> values = columns.computeIfAbsent(entry.getKey(), k -> new ArrayList<>());
-            padWithNulls(values, index.size());
+            padWithNulls(values, rowCount);
             values.add(entry.getValue());
         }
-        index.add("row_" + index.size());
+        rowCount++;
     }
 
     /**

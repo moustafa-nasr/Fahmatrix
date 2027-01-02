@@ -2,6 +2,7 @@ package com.fahmatrix.Exporters;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -15,6 +16,7 @@ import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
+import com.fahmatrix.Helpers.ExcelDates;
 import com.fahmatrix.Helpers.FileHelpers;
 
 /**
@@ -23,6 +25,10 @@ import com.fahmatrix.Helpers.FileHelpers;
  * The first row holds the column names.
  */
 public class XlsxExporter {
+
+    private static final String DATE_STYLE = "1"; // position in cellXfs of styles.xml
+    private static final String DATE_TIME_STYLE = "2";
+
     private String filePath;
 
     private Map<String, List<Object>> columns;
@@ -110,7 +116,8 @@ public class XlsxExporter {
         // Add all string values from data
         for (List<Object> columnData : columns.values()) {
             for (Object value : columnData) {
-                if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
+                if (value != null && !(value instanceof Number) && !(value instanceof Boolean)
+                        && !ExcelDates.isSupported(value)) {
                     uniqueStrings.add(value.toString());
                 }
             }
@@ -298,8 +305,10 @@ public class XlsxExporter {
                 "  <cellStyleXfs count=\"1\">\n" +
                 "    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>\n" +
                 "  </cellStyleXfs>\n" +
-                "  <cellXfs count=\"1\">\n" +
+                "  <cellXfs count=\"3\">\n" +
                 "    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>\n" +
+                "    <xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>\n" +
+                "    <xf numFmtId=\"22\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>\n" +
                 "  </cellXfs>\n" +
                 "</styleSheet>";
 
@@ -378,6 +387,9 @@ public class XlsxExporter {
                         } else if (cellValue instanceof Boolean) {
                             cell.setAttribute("t", "b");
                             value.setTextContent((Boolean) cellValue ? "1" : "0");
+                        } else if (ExcelDates.isSupported(cellValue)) {
+                            cell.setAttribute("s", cellValue instanceof LocalDate ? DATE_STYLE : DATE_TIME_STYLE);
+                            value.setTextContent(ExcelDates.toSerial(cellValue));
                         } else {
                             // String value
                             cell.setAttribute("t", "s");
