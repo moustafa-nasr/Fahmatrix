@@ -88,19 +88,27 @@ public final class RowIndex extends AbstractList<String> implements RandomAccess
     }
 
     /**
-     * Compares the values like any other list, it is equal to a list of the same labels.
+     * Equal to any list with the same labels. Two ranges are compared without
+     * creating the labels.
      */
     @Override
     public boolean equals(Object other) {
+        if (other instanceof RowIndex index && isRange() && index.isRange() && prefix.equals(index.prefix)) {
+            return size == index.size;
+        }
         return super.equals(other);
     }
 
     /**
-     * Hash code of the values, as required by equals.
+     * Same hash code as any list with the same labels.
      */
     @Override
     public int hashCode() {
-        return super.hashCode();
+        int hash = 1;
+        for (String label : this) {
+            hash = 31 * hash + label.hashCode();
+        }
+        return hash;
     }
 
     /**

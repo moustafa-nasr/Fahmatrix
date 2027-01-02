@@ -6,39 +6,32 @@ import java.util.AbstractList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
-import java.util.RandomAccess;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 
 /**
- * Immutable values of one column. Numbers are stored in primitive arrays, the
- * list view creates their objects on demand.
+ * Immutable values of one column. Numbers are stored in primitive arrays, and
+ * their objects are created on demand.
  */
-abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
+abstract class ColumnData {
 
     /** Whole numbers up to this size are exact when stored as a double. */
     static final long MAX_EXACT_INTEGER = 1L << 53;
 
     /**
-     * Compares the values like any other list, the column type is not compared.
-     */
-    @Override
-    public boolean equals(Object other) {
-        return super.equals(other);
-    }
-
-    /**
-     * Hash code of the values, as required by equals.
-     */
-    @Override
-    public int hashCode() {
-        return super.hashCode();
-    }
-
-    /**
      * Type of the values.
      */
     abstract ColumnType type();
+
+    /**
+     * Number of values, including nulls.
+     */
+    abstract int size();
+
+    /**
+     * Value at a position, can be null.
+     */
+    abstract Object get(int position);
 
     /**
      * Checks if the value at a position is null.
@@ -56,6 +49,23 @@ abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
     abstract DoubleStream numbers();
 
     /**
+     * View of the values as a list, without copying them.
+     */
+    List<Object> asList() {
+        return new AbstractList<>() {
+            @Override
+            public Object get(int position) {
+                return ColumnData.this.get(position);
+            }
+
+            @Override
+            public int size() {
+                return ColumnData.this.size();
+            }
+        };
+    }
+
+    /**
      * Number of nulls.
      */
     int nullCount() {
@@ -66,9 +76,6 @@ abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
      * Stores the values in the most specific type that keeps all of them unchanged.
      */
     static ColumnData of(List<?> values) {
-        if (values instanceof ColumnData data) {
-            return data;
-        }
         return of(values, detectType(values));
     }
 
@@ -245,13 +252,13 @@ abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
         }
 
         @Override
-        public Object get(int position) {
+        Object get(int position) {
             long value = values[position];
             return nulls.get(position) ? null : (Object) value;
         }
 
         @Override
-        public int size() {
+        int size() {
             return values.length;
         }
     }
@@ -312,13 +319,13 @@ abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
         }
 
         @Override
-        public Object get(int position) {
+        Object get(int position) {
             double value = values[position];
             return nulls.get(position) ? null : (Object) value;
         }
 
         @Override
-        public int size() {
+        int size() {
             return values.length;
         }
     }
@@ -366,12 +373,12 @@ abstract class ColumnData extends AbstractList<Object> implements RandomAccess {
         }
 
         @Override
-        public Object get(int position) {
+        Object get(int position) {
             return values[position];
         }
 
         @Override
-        public int size() {
+        int size() {
             return values.length;
         }
     }

@@ -109,7 +109,7 @@ public class Series {
      * <br>
      */
     public void print() {
-        if (values.isEmpty() || index.isEmpty()) {
+        if (values.size() == 0 || index.isEmpty()) {
             System.out.println("Empty Series");
             return;
         }
@@ -328,7 +328,7 @@ public class Series {
      * @param action custom mapping/processing action
      */
     public void forEachParallel(Consumer<Object> action) {
-        values.parallelStream().forEach(action);
+        values.asList().parallelStream().forEach(action);
     }
 
     /**

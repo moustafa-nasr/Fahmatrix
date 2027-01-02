@@ -312,7 +312,7 @@ public class DataFrame {
             List<Object> newColumn = new ArrayList<>();
 
             // Add all values from this original row
-            for (List<Object> originalColumn : columns.values()) {
+            for (ColumnData originalColumn : columns.values()) {
                 newColumn.add(originalColumn.get(i));
             }
 
@@ -337,7 +337,7 @@ public class DataFrame {
         int rowIdx = index.indexOf(rowLabel);
         if (rowIdx == -1)
             throw new IllegalArgumentException("Row label not found");
-        List<Object> column = columns.get(colLabel);
+        ColumnData column = columns.get(colLabel);
         if (column == null)
             throw new IllegalArgumentException("Column label not found");
         return column.get(rowIdx);
@@ -595,7 +595,7 @@ public class DataFrame {
         for (int i = 0; i < index.size(); i++) {
             System.out.print(index.get(i) + "\t");
 
-            for (List<Object> column : columns.values()) {
+            for (ColumnData column : columns.values()) {
                 // Safe access with bounds checking
                 String value = (i < column.size()) ? String.valueOf(column.get(i)) : "null";
                 System.out.print("| " + value + "\t");
@@ -703,7 +703,7 @@ public class DataFrame {
     public void writeCSV(String filePath, char delimiter, boolean hasQuotes) {
         try {
             CsvExporter csvExporter = new CsvExporter(filePath, delimiter, hasQuotes);
-            csvExporter.saveCSV(new LinkedHashMap<>(columns));
+            csvExporter.saveCSV(toLists());
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
@@ -745,7 +745,7 @@ public class DataFrame {
     public void writeXlsx(String filePath) {
         try {
             XlsxExporter xlsxExporter = new XlsxExporter(filePath);
-            xlsxExporter.saveXLSX(new LinkedHashMap<>(columns));
+            xlsxExporter.saveXLSX(toLists());
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
@@ -787,7 +787,7 @@ public class DataFrame {
     public void writeOds(String filePath) {
         try {
             OdsExporter odsExporter = new OdsExporter(filePath);
-            odsExporter.saveODS(new LinkedHashMap<>(columns));
+            odsExporter.saveODS(toLists());
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
@@ -837,10 +837,19 @@ public class DataFrame {
     public void writeJson(String filePath) {
         try {
             JsonExporter jsonExporter = new JsonExporter(filePath);
-            jsonExporter.saveJSON(new LinkedHashMap<>(columns));
+            jsonExporter.saveJSON(toLists());
         } catch (Exception e) {
             throw ioError("write", filePath, e);
         }
+    }
+
+    /**
+     * Views of the columns as lists, for the exporters.
+     */
+    private Map<String, List<Object>> toLists() {
+        Map<String, List<Object>> lists = new LinkedHashMap<>();
+        columns.forEach((name, data) -> lists.put(name, data.asList()));
+        return lists;
     }
 
     /**
